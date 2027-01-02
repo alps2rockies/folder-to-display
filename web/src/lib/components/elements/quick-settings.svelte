@@ -38,6 +38,7 @@
 	import { watchMouse } from '$lib/hooks/mouseOver';
 
 	const SAVE_DELAY_MS = 300;
+	const SET_MS = 2500; // how long the button says that it is done
 	const SHIELD_RETRY_MS = 3000;
 	const SHIELD_FLASH_MS = 1000;
 	const TAPS = 3; // in one place turn on the shield
@@ -348,6 +349,26 @@
 			);
 		});
 		return saving;
+	}
+
+	// Ends the zoom of every browser, this one included
+	let setForAll = $state(false);
+	let setTimer: number | undefined;
+
+	async function useEverywhere() {
+		onActivity();
+		await save();
+		const { layout, gridSize } = values;
+		const changes = $currentMode === 'wall' ? { wallSize: Math.round($wallSize || WALL_SIZE) } : isGrid ? { layout, gridSize } : { layout };
+		try {
+			configStore.ps(await api.saveDeviceSettings(changes));
+			message = '';
+			setForAll = true;
+			window.clearTimeout(setTimer);
+			setTimer = window.setTimeout(() => (setForAll = false), SET_MS);
+		} catch (err) {
+			message = `Not saved. ${(err as Error).message}`;
+		}
 	}
 
 	const shield = $derived($shieldPending ?? !!$configStore.defaultOnly);
@@ -851,6 +872,7 @@
 			document.removeEventListener('fullscreenchange', onFullscreen);
 			window.clearTimeout(hideTimer);
 			window.clearTimeout(saveTimer);
+			window.clearTimeout(setTimer);
 			window.clearTimeout(shieldTimer);
 			window.clearTimeout(flashTimer);
 		};
@@ -868,6 +890,12 @@
 		/>
 		{text}
 	</label>
+{/snippet}
+
+{#snippet forAllScreens(what: string)}
+	<button type="button" id="use-everywhere" class="action text-sm" aria-label="Use this {what} on all screens" onclick={useEverywhere}>
+		<span role="status">{setForAll ? 'All screens will have it within a minute' : 'Use on all screens'}</span>
+	</button>
 {/snippet}
 
 {#snippet frameShapes()}
@@ -1046,6 +1074,7 @@
 				>
 					<span class="flex justify-between">Picture size<output>{wallText}</output></span>
 				</StepSlider>
+				{@render forAllScreens('picture size')}
 				{@render frameShapes()}
 				{@render borderSizes()}
 				<div class="flex flex-wrap gap-6">
@@ -1105,6 +1134,7 @@
 				>
 					<span class="flex justify-between">Grid size<output>{photosText}</output></span>
 				</StepSlider>
+				{@render forAllScreens('layout and grid size')}
 				<StepSlider
 					id="grid-speed"
 					name="Photos every 10 s"
@@ -1116,6 +1146,7 @@
 					Photos every 10 s: {speedText}
 				</StepSlider>
 			{:else}
+				{@render forAllScreens('layout')}
 				<label class="block">
 					Time each photo stays: {formatSeconds(photoTime(values))}
 					<input

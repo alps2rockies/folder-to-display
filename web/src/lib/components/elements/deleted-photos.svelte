@@ -926,11 +926,11 @@
 			</div>
 			<p id="filter-hint" role="status" class="mt-2 text-sm opacity-75">
 				{#if !names}
-					All are off, so everything shows on this screen.
+					All are off, so everything shows. These switches are for all screens.
 				{:else if $galleryOpen}
-					{everywhere ? 'Shows what is marked in all folders.' : 'Shows what is marked on the open page.'} The slideshow and the Picture Wall use the same types.
+					{everywhere ? 'Shows what is marked in all folders.' : 'Shows what is marked on the open page.'} The slideshow and the Picture Wall use the same types, on all screens.
 				{:else}
-					Only what is marked with these shows here, in the folders and {$wallOpen ? 'in the slideshow' : 'on the Picture Wall'}.
+					Only what is marked with these shows here, in the folders and {$wallOpen ? 'in the slideshow' : 'on the Picture Wall'}, on all screens.
 				{/if}
 			</p>
 			{#if filterProblem}<p role="alert" class="mt-2 text-sm font-semibold">{filterProblem}</p>{/if}
