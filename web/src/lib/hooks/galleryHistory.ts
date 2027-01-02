@@ -7,7 +7,7 @@ import { derived, get } from 'svelte/store';
  * Each folder of the gallery on the way to the one that is open has an entry in the history of the
  * browser, and so does a photo that is open there. So all ways to go back lead one step up: the button
  * of the browser, the one on a mouse, and the gesture on Android. At the top, they stay there.
- * What was chosen from the list of names has an entry over the slideshow too, and so does a photo of the picture wall.
+ * What was chosen from the list of names has an entry over the slideshow too, and so does a photo of the Picture Wall.
  * The folder view of a photo has one too. Going back from it leads to the photo, which then gets its own again.
  */
 export interface Step {

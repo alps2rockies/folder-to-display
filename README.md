@@ -19,7 +19,7 @@ It is originally based on the [ImmichFrame](https://github.com/immichFrame/Immic
 
 - **Five layouts:** one photo, two, three or four side by side, or a grid of up to about 288 frames with its own size, shape and speed.
 - **Gallery:** browse, select, index and delete photos and folders.
-- **Picture wall:** one endless wall of all photos, from 10 to 1500 pixels each, to drag in every direction.
+- **Picture Wall:** one endless wall of all photos, from 10 to 1500 pixels each, to drag in every direction.
 - **Videos:** a page like the gallery, which plays them with sound and full screen.
 - **Favorites:** mark photos, videos and folders with up to 7 of 13 types, and filter the slideshow by them.
 - **Shield:** show only one photo source on a screen, at once.
@@ -152,7 +152,7 @@ admin page, so sign out on shared screens. "Sign out all", or a new `ADMIN_PASSW
 
 | Address | What it opens |
 | --- | --- |
-| `/` | What "Open the app in" on the admin page says: the slideshow, Photo Folders or the picture wall |
+| `/` | What "Open the app in" on the admin page says: the slideshow, Photo Folders, Video Folders or the Picture Wall |
 | `/slideshow`, `/gallery`, `/wall`, `/videos` | Always that page |
 | `/shield` | The app with [the shield](#the-shield) on. It stays on for that screen until you turn it off |
 | `/admin` | The [admin page](#admin-page) |
@@ -198,7 +198,7 @@ never empties that folder.
 - **With the right mouse button or a finger,** on an open photo or video: hold it still anywhere on the picture for a moment, move to **Delete photo** or **Delete video** in the list and let go.
   For the folder of a photo, there is **Delete folder** with a mouse. With a finger, hold **Delete photo** for 2 seconds: it fills with red, and letting go while it fills deletes nothing.
   Only the folder asks first. The entries are below the types of [favorites](#favorites), or above them when the list opens above the mouse or your finger. You can also lift your finger first and then tap an entry.
-- **In the slideshow and on the picture wall:** hold the right mouse button on a photo or a video, move to **Delete photo** or **Delete video** and let go. It always asks first, and there is nothing for
+- **In the slideshow and on the Picture Wall:** hold the right mouse button on a photo or a video, move to **Delete photo** or **Delete video** and let go. It always asks first, and there is nothing for
   whole folders there. Undo shows for 3 seconds after a photo.
 - **In the gallery:** press the trash can at the top right of a photo, video or folder. With a mouse, it shows when you point at the
   tile, and on a touch screen while the "i" is on.
@@ -229,11 +229,11 @@ A question comes first for folders and selections. If a folder has files that th
 
 ## Everyday use
 
-With a mouse, buttons show when you come close to them. On a touch screen, tap to show them. In the grid and on the picture wall, tap the top edge, because a tap on a photo opens it.
+With a mouse, buttons show when you come close to them. On a touch screen, tap to show them. In the grid and on the Picture Wall, tap the top edge, because a tap on a photo opens it.
 
 ### Modes
 
-The buttons at the top right go to the [picture wall](#picture-wall), the slideshow, [Photo Folders](#gallery) and [Video Folders](#videos), always in
+The buttons at the top right go to the [Picture Wall](#picture-wall), the slideshow, [Photo Folders](#gallery) and [Video Folders](#videos), always in
 this order. The one of the current mode is filled. The videos only have one if there are [video folders](#photo-and-video-folders).
 
 - **Phones and small windows** have a single button, which shows the current mode. Tap it for the next one, and quickly several times to skip some. Hold it for a list of all modes.
@@ -266,7 +266,7 @@ this order. The one of the current mode is filled. The videos only have one if t
 
 The menu at the top right changes the layout, timing or grid, transition, background, accent color, border size, fill, Keep top (Fill cuts less off the top of photos), Ken Burns,
 2-Up (photos in the grid can take two frames) and Day / Night mode, for that screen only. The buttons beside the screen's name are Full screen (in browsers that allow it), Day / Night mode, and
-Settings, which opens the admin page. In the gallery and on the picture wall, it only has what applies there. In the gallery, that includes [Order by date](#order-by-date), which is for all screens.
+Settings, which opens the admin page. In the gallery and on the Picture Wall, it only has what applies there. In the gallery, that includes [Order by date](#order-by-date), which is for all screens.
 
 ![The quick settings menu over a grid of photos](docs/quick-settings.jpg)
 
@@ -287,10 +287,10 @@ The magnifying glass at the top left sets what this screen shows. A dot on it me
   - With the shield on, it only looks in the default photo source and the default video source. Each heading shows up to 5,000, and a message says how many there are.
   - The arrows of an open photo go through the photos that were found, and those of a video through the videos. You can mark both together, but not delete them together.
 - **The button left of the search box** is [the shield](#the-shield), which only shows the default source. It is red while it is off.
-- **Show only** has a switch for each type of [favorites](#favorites) that something in the sources of this screen has, in the slideshow, on the picture wall and in the photo and video folders. **Everything marked** turns on all types at once. See [Filter by type](#filter-by-type).
-- **Include videos** mixes the videos into the [picture wall](#picture-wall). The switch is there on the wall, if there are [video folders](#photo-and-video-folders) to show.
+- **Show only** has a switch for each type of [favorites](#favorites) that something in the sources of this screen has, in the slideshow, on the Picture Wall and in the photo and video folders. **Everything marked** turns on all types at once. See [Filter by type](#filter-by-type).
+- **Include videos** mixes the videos into the [Picture Wall](#picture-wall). The switch is there on the wall, if there are [video folders](#photo-and-video-folders) to show.
 - **Sources** opens a list with a switch for each photo and video source that is on at the [admin page](#admin-page). Unlike the rest of this menu, these are for all screens, without the admin password.
-  - A source that is off leaves the slideshow, the picture wall, the folders, the search and "Show only": at once on this screen, and within about a minute on others. An open photo or video of it closes.
+  - A source that is off leaves the slideshow, the Picture Wall, the folders, the search and "Show only": at once on this screen, and within about a minute on others. An open photo or video of it closes.
   - At least one photo source stays on. If the only one left on here is turned off at the admin page or removed from the container, the other photo sources show again.
   - With the shield on, or with nothing to choose from, the section isn't there. The shield shows the default source even if it is off here.
 - **Deleted media** is there if there is something to [put back](#delete-photos-and-videos).
@@ -308,7 +308,7 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 
 - The first two taps with two fingers also do what they always do, such as closing a large photo or going up a folder. Turning on the shield goes back to the top folder anyway. In the grid and on the wall, they open nothing. With one finger, the first tap opens a photo there, and the third one closes it.
 - The button in the filter menu does both. A double click on the opening picture turns it on, and so does the address `/shield`.
-- In the slideshow and on the picture wall, holding the right button opens a list instead. Letting go without moving the mouse closes it and still turns on the shield.
+- In the slideshow and on the Picture Wall, holding the right button opens a list instead. Letting go without moving the mouse closes it and still turns on the shield.
 - The presses must come within half a second of each other. A shield flashes when it turns on, and a ring fills while you turn it off.
 - With only one photo source, counting those that are turned off, there is no shield. While none is marked as Default, right click and back work as usual in the browser.
 
@@ -375,13 +375,13 @@ tick the first, then hold Shift and click the last, or press and hold the last o
 The first visit to a folder is slower, because its small copies are made then. To make them before, in a browser that is signed in to the admin page,
 select photos or folders, press **Index** at the top right, and choose:
 
-- **Small copies** for the gallery, grids and picture wall, about 0.1 to 0.2 MB for each photo.
+- **Small copies** for the gallery, grids and Picture Wall, about 0.1 to 0.2 MB for each photo.
 - **Small and large copies** also for the slideshow and large view, roughly 0.4 to 1 MB for each, depending on **Max image size**.
 
 Folders include everything further inside. It goes on if you close the page, but not if the container restarts. Copies that are there are
 skipped, so you can start again. It uses at most half of **Photos processed at once**, and stops when the cache is full.
 
-### Picture wall
+### Picture Wall
 
 The button with pictures of different shapes at the top right opens it, see [Modes](#modes). It shows every photo that the slideshow can play, in a mixed order that is new
 each time, with the same sources, shield and filter. The wall has no end: after the last photo, it starts again on the other side. A few photos therefore repeat on the screen.
@@ -449,7 +449,7 @@ Any screen with the access token can mark, and all screens share the marks.
 - **All types in a list:** hold the symbol for half a second, on an open photo or video or on a tile in the gallery. Choose a type, or None to
   remove the mark.
 - **Without a second click:** hold the symbol, move to a type and let go. With a mouse, on an open photo or video, you can hold the right button anywhere on the picture
-  instead, and in the slideshow and on the picture wall on a photo. On a touch screen, hold a finger still on an open photo or video. Letting go beside the list changes nothing.
+  instead, and in the slideshow and on the Picture Wall on a photo. On a touch screen, hold a finger still on an open photo or video. Letting go beside the list changes nothing.
 - **The folder of a photo or video:** in the list of an open photo or video or of a tile, hold a type for 2 seconds, or rest on it while you still hold the button. It fills with its color, and then asks whether to mark the folder as
   that. Hold None, or the type that the folder already is, to remove its mark. Undo shows for 10 seconds. The folder gets one mark, which counts for everything in it,
   also in folders inside and for what you add later. The photos keep marks of their own, and their symbols don't change. Letting go early or moving your finger does nothing.
@@ -468,13 +468,13 @@ Before you go back to an older version, copy `favorites.json`. The first mark yo
 
 Turn on types in the [filter menu](#filter-menu) for one screen, or under "Show only" on the admin page. With all of them off, everything shows.
 
-- **The menu** only lists types that at least one photo has, or in the video folders, one video. On a picture wall with videos, both count. Photos inside of marked folders count, and with the shield on, only the default source does.
+- **The menu** only lists types that at least one photo has, or in the video folders, one video. On a Picture Wall with videos, both count. Photos inside of marked folders count, and with the shield on, only the default source does.
   One that is on without a match is hidden and filters nothing, until something gets that mark. The list is up to date each time you open the menu. The admin page always lists all types in use.
 - **The slideshow** plays the photos of these types and those inside of folders marked with them, each once before any repeats, unless a grid has more frames. Changes show at once on that screen,
   and within a minute on others. If nothing matches, all photos play, or all of the default source with the shield on.
 - **The photo and video folders** show only what is marked with these types itself. The number on a folder counts everything in it. What loses its mark gets
   darker and stays until the folder is opened again. If nothing matches at all, everything shows. Deleting, marking or indexing a folder always means everything in it, and the first two questions say how much is hidden.
-- The arrows in the large view go through what shows where the photo was opened. From the slideshow and the picture wall, that includes everything inside of marked folders.
+- The arrows in the large view go through what shows where the photo was opened. From the slideshow and the Picture Wall, that includes everything inside of marked folders.
 
 ## Admin page
 
@@ -565,7 +565,7 @@ The admin page is the easiest way to change settings. They are stored in `/confi
 | `transition` | `fade` | `fade`, `crossfade`, `slide`, `flip`, `scale` or `random`. See [Transitions](#transitions) |
 | `kenBurns` | `true` | Ken Burns: each photo moves slowly and zooms while it is shown. Zoom is 25% and pan 12.5%, and in grids with a `gridSize` from 11 to 16, 31% and 19% of the frame. In larger grids photos stay still, because moving more at once is too much for many devices. It replaces `imageZoom` and `imagePan`, and is on if either of them was |
 | `imageFill` | `false` | Fill: `true` crops photos to fill their space |
-| `keepTop` | `true` | Keep top: with Fill, a fifth of what is cut off a photo's height is at the top and the rest at the bottom, so that fewer heads are cut off. With `false` it is half and half. It is for the slideshow and the picture wall |
+| `keepTop` | `true` | Keep top: with Fill, a fifth of what is cut off a photo's height is at the top and the rest at the bottom, so that fewer heads are cut off. With `false` it is half and half. It is for the slideshow and the Picture Wall |
 
 ### Grid
 
@@ -587,12 +587,12 @@ The admin page is the easiest way to change settings. They are stored in `/confi
 
 | Setting | Default | Values |
 | --- | --- | --- |
-| `openIn` | `slideshow` | `slideshow`, `gallery` or `wall`: what the app opens in at its normal address. `gallery` is Photo Folders |
+| `openIn` | `slideshow` | `slideshow`, `gallery`, `videos` or `wall`: what the app opens in at its normal address. `gallery` is Photo Folders and `videos` is Video Folders, or the slideshow on a screen that has no videos to show |
 | `gallerySize` | `8` | 2 to 24, the number of photos along the longer side of the screen, at "Photo Folders" and in folders without a size of their own. Small screens show fewer: phones at most 5 along their shorter side, others as many as are at least 98 pixels wide |
-| `wallSize` | `160` | 10 to 1500, the longer side of a picture on the [picture wall](#picture-wall) in pixels |
+| `wallSize` | `160` | 10 to 1500, the longer side of a picture on the [Picture Wall](#picture-wall) in pixels |
 | `galleryNames` | `true` | Shows the names of folders and photos in the gallery |
-| `wallVideos` | `false` | Mixes the videos into the picture wall |
-| `wallMotion` | `false` | Ken Burns: the picture wall moves slowly by itself |
+| `wallVideos` | `false` | Mixes the videos into the Picture Wall |
+| `wallMotion` | `false` | Ken Burns: the Picture Wall moves slowly by itself |
 | `favoritesFlat` | `false` | With a filter, the photo and video folders list [what is marked in all folders](#favorites) |
 | `folderOrder` | `name` | `name`, `newest` or `oldest`: the [order of photos and videos](#order-by-date) in folders, for all screens |
 | `favoriteTypes` | `["favorite", "jewelry", "landscape", "transportation"]` | The one to seven [types of favorites](#favorites) in use, also `architecture`, `animals`, `events`, `food`, `macro`, `party`, `portraits`, `travel` and `shoes` (Fashion) |

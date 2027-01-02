@@ -153,7 +153,7 @@ export const getGalleryFolder = (id: string, videos = false, limit?: number, who
 export const getVideo = (id: string): Promise<VideoFormat & { url: string }> =>
 	deviceRequest(undefined, `/api/Video/${encodeURIComponent(id)}/Info`);
 
-/** The ids of all photos for the picture wall and of its videos, or nothing if they are still those of this version */
+/** The ids of all photos for the Picture Wall and of its videos, or nothing if they are still those of this version */
 export async function getWall(known = ''): Promise<{ version: string; ids: string[]; videos: Set<string> } | undefined> {
 	const query = new URLSearchParams({ clientIdentifier: get(clientIdentifierStore), known });
 	const res = await fetch(`/api/Wall?${query}`, { headers: { Authorization: 'Bearer ' + get(authSecretStore) } });

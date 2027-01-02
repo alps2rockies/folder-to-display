@@ -1020,7 +1020,7 @@
 				/>
 			</div>
 
-			<!-- The rest is only about the slideshow, and some of it about the picture wall too -->
+			<!-- The rest is only about the slideshow, and some of it about the Picture Wall too -->
 			{#if $currentMode === 'wall'}
 				<StepSlider
 					id="wall-size"
