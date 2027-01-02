@@ -199,6 +199,20 @@
         <button type="button" data-action="clear-cache">Clean cache</button>
         <span id="cache-used"></span>
       </div>
+      <div class="with-text">
+        <button type="button" id="prefill">Pre-fill cache now</button>
+        <span id="prefill-info" class="hint" role="status"></span>
+      </div>
+      <label class="field"><span>Copies to make</span>
+        <select id="prefill-copies"><option value="large">Small and large</option><option value="small">Small only</option></select></label>
+      <p class="hint" id="prefill-space"></p>
+      <label class="field"><span>Pre-fill schedule</span>
+        <select id="prefill-mode"><option value="off">Off</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label>
+      <label class="field"><span>Pre-fill on</span>
+        <select id="prefill-day"><option value="monday">Monday</option><option value="tuesday">Tuesday</option><option value="wednesday">Wednesday</option><option value="thursday">Thursday</option><option value="friday">Friday</option><option value="saturday">Saturday</option><option value="sunday">Sunday</option></select></label>
+      <label class="field"><span>Pre-fill at</span>
+        <input type="time" id="prefill-at" required></label>
+      <p class="hint" id="next-prefill"></p>
     </fieldset>
     <div class="buttons" id="actions">
       <button type="button" id="open">Back to Media</button>
@@ -664,6 +678,11 @@ labels.rescanMode = $("rescan-mode").parentElement;
 inputs.rescanAt = $("rescan-at");
 labels.rescanAt = $("rescan-at").parentElement;
 for (const key of ["rescanMode", "rescanSeconds", "rescanAt"]) inputs[key].addEventListener("input", showNextCheck);
+for (const [key, id] of Object.entries({ prefillCopies: "prefill-copies", prefillMode: "prefill-mode", prefillDay: "prefill-day", prefillAt: "prefill-at" })) {
+  inputs[key] = $(id);
+  labels[key] = $(id).parentElement;
+  inputs[key].addEventListener("input", showPrefill);
+}
 
 // Some settings change how others look
 for (const key of ["gridShape", "gridWideCells"]) {
@@ -702,31 +721,59 @@ function showMoving() {
   movingHint.hidden = !off;
 }
 
+// The server's clock can be in another time zone, and the chosen times are in that one
+const serverNow = () => new Date(new Date(data.clock).getTime() + Date.now() - data.received);
+const dayText = (date, now) => (date.toDateString() === now.toDateString() ? "today" : date.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }));
+const timeText = (date) => date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+// The next time it is `at`, such as "03:00", on any day or on one of the week, 0 for Sunday
+function nextAt(at, now, weekday) {
+  const next = new Date(now);
+  next.setHours(...at.split(":"), 0, 0);
+  while (next <= now || (weekday !== undefined && next.getDay() !== weekday)) next.setDate(next.getDate() + 1);
+  return next;
+}
+
 function showNextCheck() {
   const isDaily = inputs.rescanMode.value === "daily", at = inputs.rescanAt;
   if (!isDaily && !at.value) at.value = at.shown; // an emptied one can't be saved, and is hidden now
   labels.rescanSeconds.hidden = isDaily;
   labels.rescanAt.hidden = !isDaily;
   if (!data) return;
-  const day = (date, now) => (date.toDateString() === now.toDateString() ? "today" : date.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }));
-  const time = (date) => date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   let text = "";
   if (isDaily && at.value) {
-    // The server's clock can be in another time zone, and the chosen time is in that one
-    const now = new Date(new Date(data.clock).getTime() + Date.now() - data.received);
-    const next = new Date(now);
-    next.setHours(...at.value.split(":"), 0, 0);
-    if (next <= now) next.setDate(next.getDate() + 1);
-    text = `Next check: ${day(next, now)} at ${time(next)}, by the server's clock. It shows ${time(now)} now.`;
+    const now = serverNow(), next = nextAt(at.value, now);
+    text = `Next check: ${dayText(next, now)} at ${timeText(next)}, by the server's clock. It shows ${timeText(now)} now.`;
   } else if (!isDaily && data.scanned) {
     const next = new Date((data.scanned + read(inputs.rescanSeconds)) * 1000);
-    text = next > new Date() ? `Next check: ${day(next, new Date())} at ${time(next)}, or when a screen is next open after that.`
+    text = next > new Date() ? `Next check: ${dayText(next, new Date())} at ${timeText(next)}, or when a screen is next open after that.`
       : "Next check: as soon as a screen is open.";
   }
   $("next-check").textContent = text;
 }
+
+const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+function showPrefill() {
+  const mode = inputs.prefillMode.value, at = inputs.prefillAt;
+  if (mode === "off" && !at.value) at.value = at.shown; // an emptied one can't be saved, and is hidden now
+  labels.prefillDay.hidden = mode !== "weekly";
+  labels.prefillAt.hidden = mode === "off";
+  if (!data) return;
+  const [from, to] = inputs.prefillCopies.value === "large" ? [0.4, 1] : [0.1, 0.2]; // MB for each photo
+  const all = (each) => Number(((data.photos * each) / 1000).toPrecision(1)).toLocaleString();
+  $("prefill-space").textContent = `${from === 0.4 ? "For the slideshow, large view, folders and grids." : "For folders and grids. The slideshow still makes its larger copies when it needs them."} `
+    + (data.photos * to < 1000 ? "Needs less than 1 GB for all photos." : `Needs roughly ${all(from)} to ${all(to)} GB for all photos.`);
+  let text = "";
+  if (mode !== "off" && at.value) {
+    const now = serverNow(), next = nextAt(at.value, now, mode === "weekly" ? DAYS.indexOf(inputs.prefillDay.value) : undefined);
+    text = `Next: ${dayText(next, now)} at ${timeText(next)}, by the server's clock. It shows ${timeText(now)} now.`;
+  }
+  $("next-prefill").textContent = text;
+}
 setInterval(() => {
-  if (data && !document.hidden && !$("panel").hidden) showNextCheck();
+  if (data && !document.hidden && !$("panel").hidden) {
+    showNextCheck();
+    showPrefill();
+  }
 }, 10000);
 
 function showLayout() {
@@ -792,7 +839,10 @@ async function call(path, body) {
   const isFirst = $("panel").hidden;
   render();
   show(true);
-  if (isFirst) findSearch();
+  if (isFirst) {
+    findSearch();
+    findPrefill();
+  }
 }
 
 function read(input) {
@@ -874,6 +924,7 @@ const isOn = (kind) => ({ name, on }) => kind.edits[name] ?? on;
 
 function showSources() {
   showNextCheck();
+  showPrefill();
   $("info").textContent = `${data.photos.toLocaleString()} photos, ` + (data.looking ? "still looking for more"
     : `last scanned ${new Date(data.scanned * 1000).toLocaleString()}`);
   $("problem").textContent = data.problem;
@@ -1161,6 +1212,55 @@ async function findSearch() {
     if (job.running && !searching) followSearch(job);
   } catch { /* the page has said why */ }
 }
+
+// Filling the cache goes on in the server too. It is the same kind of job as the indexing of folders.
+let filling; // the last answer about it, while it runs
+let prefillTimer;
+function showFilling({ running, looking, stop, total, done, failed, reason, ended }) {
+  const count = (number) => number.toLocaleString();
+  $("prefill").textContent = !running ? "Pre-fill cache now" : "Stop";
+  $("prefill-info").textContent = running ? (stop ? "Stopping…" : looking ? "Looking for new photos…" : `${count(done + failed)} of ${count(total)}`)
+    : `${done + failed >= total ? `All done, ${count(done)} ready` : `Stopped at ${count(done + failed)} of ${count(total)}`}${failed ? `, ${count(failed)} failed` : ""}, `
+      + `${new Date(ended * 1000).toLocaleString()}.${reason ? ` ${reason}.` : ""}`;
+}
+
+async function findPrefill() {
+  clearTimeout(prefillTimer);
+  let wait = 15000; // a scheduled one can start while the page is open
+  try {
+    if (session && !document.hidden && !$("panel").hidden) {
+      const job = await (await askDeleted("job?kind=index")).json();
+      if (job.prefill) showFilling(job);
+      else if (filling) { // the server was started again
+        $("prefill").textContent = "Pre-fill cache now";
+        $("prefill-info").textContent = "Stopped, because the server was started again.";
+      }
+      if (filling && !job.running) {
+        data.cache = (await (await askDeleted("settings")).json()).cache;
+        showCache();
+      }
+      filling = job.prefill && job.running ? job : undefined;
+    }
+    if (filling) wait = 1000;
+  } catch { /* try again next time */ }
+  clearTimeout(prefillTimer);
+  prefillTimer = setTimeout(findPrefill, wait);
+}
+$("prefill").onclick = async () => {
+  $("message").textContent = "";
+  try {
+    if (filling) {
+      await askDeleted("job/stop", { id: filling.id });
+      $("prefill-info").textContent = "Stopping…";
+    } else {
+      filling = await (await askDeleted("prefill", { large: inputs.prefillCopies.value === "large" })).json();
+      showFilling(filling);
+    }
+    findPrefill();
+  } catch (error) {
+    $("message").textContent = error instanceof TypeError ? "No connection to the server." : error.message;
+  }
+};
 
 // The deleted media, to put back
 function showDeletedCount() {
