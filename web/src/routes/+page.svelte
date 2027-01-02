@@ -3,6 +3,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import HomePage from '$lib/components/home-page/home-page.svelte';
+	import LoadingElement from '$lib/components/elements/LoadingElement.svelte';
 	import LayoutFade from '$lib/components/elements/layout-fade.svelte';
 	import GridPage from '$lib/components/grid-page/grid-page.svelte';
 	import GalleryPage from '$lib/components/gallery-page/gallery-page.svelte';
@@ -14,9 +15,11 @@
 	import QuickSettings from '$lib/components/elements/quick-settings.svelte';
 	import TokenWarning from '$lib/components/elements/token-warning.svelte';
 	import { configStore } from '$lib/stores/config.store';
+	import { withZoom } from '$lib/stores/zoomLevels';
 	import { followGallery } from '$lib/hooks/galleryHistory';
 	import { adminOpen, adminReturns, colorsTried, galleryOpen, removedPhotos, slideshowWaits, videosOpen, viewedVideo, wallOpen } from '$lib/stores/viewer.store';
-	import { shieldPending } from '$lib/stores/shield.store';
+	import { shieldPending, shieldProblem } from '$lib/stores/shield.store';
+	import { checkOpening, openingShown } from '$lib/opening';
 	import { clientIdentifierStore } from '$lib/stores/persist.store';
 	import { applyTheme, inGallery } from '$lib/hooks/useTheme';
 
@@ -42,8 +45,11 @@
 		'videoSources',
 		'favoritesFlat',
 		'folderOrder',
+		'groupBySource',
 		'favoritesVersion',
 		'favoriteTypes',
+		'favoriteDetails',
+		'favoriteTop',
 		'noFavorites',
 		'fadeTime',
 		'transition',
@@ -79,7 +85,7 @@
 			// Skip the answer if the quick settings changed something in the meantime
 			if (res.status !== 200 || $configStore !== current) return;
 			if (Object.keys(res.data).join() !== Object.keys(current).join()) window.location.reload();
-			else if (JSON.stringify(res.data) !== JSON.stringify(current)) configStore.ps(res.data);
+			else if (JSON.stringify(withZoom(res.data)) !== JSON.stringify(current)) configStore.ps(res.data);
 		} catch {
 			// Server unreachable; try again next time
 		}
@@ -89,6 +95,9 @@
 	$effect.pre(() => {
 		if ($configStore.defaultOnly && !$configStore.hasVideos) $videosOpen = false;
 	});
+
+	// The same before they have opened
+	$effect.pre(() => checkOpening(!!$configStore.hasVideos));
 
 	// Favorites can have changed in the gallery or on a large photo
 	let waited = false;
@@ -147,7 +156,10 @@
 	{/key}
 {:else}
 	<!-- Without the slideshow, no photo or list that it has loaded can come back -->
-	<div class="fixed h-dvh-safe w-screen bg-frame-secondary"></div>
+	<div class="fixed h-dvh-safe w-screen bg-frame-secondary">
+		<!-- The opening picture stays, unless the reason why the shield isn't on needs its place -->
+		{#if $openingShown && !$shieldProblem}<LoadingElement />{/if}
+	</div>
 {/if}
 {#if $wallOpen && $shieldPending === undefined}
 	<!-- Another choice of photos makes another wall -->

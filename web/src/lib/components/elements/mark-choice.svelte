@@ -136,7 +136,7 @@
 	bind:this={dialog}
 	id="mark-choice"
 	data-quick-settings
-	aria-label="Types of favorites"
+	aria-label="Categories"
 	style={place}
 	onclickcapture={onClickFirst}
 	onclick={(event) => event.target === dialog && close()}
@@ -146,7 +146,7 @@
 	}}
 >
 	<MarkMenu
-		types={favoriteTypes($configStore.favoriteTypes)}
+		types={favoriteTypes($configStore)}
 		current={mark}
 		alone
 		onchoose={choose}

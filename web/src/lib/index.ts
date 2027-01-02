@@ -68,13 +68,12 @@ const deviceRequest = async (body?: string, path = '/api/Device', values: Record
 	return res.json();
 };
 
-export const getDevice = (): Promise<{ name: string }> => deviceRequest();
-
 export interface GalleryFolder {
 	path: { id: string; name: string }[]; // from the top to this folder, without its source
 	from?: { id: string; name: string } | null; // its source
 	/** The cover is the id of a photo. The source is only there if another folder has the same name. A whole source can't be marked. */
-	folders: GalleryItem<{ count: number; hidden: number; cover: string; source?: string; whole: boolean }>[];
+	folders: GalleryItem<{ count: number; hidden: number; cover: string; source?: string; group?: number; whole: boolean }>[];
+	sources?: string[]; // the names of all, only at the top. The group of a folder is its place in these.
 	photos: GalleryItem[];
 	filtered: boolean; // only what is marked with the types of "Show only" is listed and counted
 	whole?: boolean; // it was asked for in spite of the filter
@@ -175,13 +174,10 @@ export async function getWall(known = ''): Promise<{ version: string; ids: strin
 	return { version, ids, videos: new Set(videos ? ids.slice(-videos) : []) };
 }
 
-// Saves settings for this screen only. Returns the settings it should now use.
+// Saves settings for all screens, or what each screen has for itself: the shield and the filter.
+// Returns the settings this one should now use.
 export const saveDeviceSettings = (changes: ClientSettingsDto): Promise<ClientSettingsDto> =>
 	deviceRequest(JSON.stringify(changes));
-
-// Tells the admin page what this screen shows
-export const reportScreen = (view: Record<string, unknown>): Promise<unknown> =>
-	deviceRequest(JSON.stringify(view), '/api/Screen');
 
 // Browsers open 6 connections to a server at most. Photos leave one free, because everything else
 // would wait for them, such as the question whether the server is still resizing.
@@ -326,18 +322,22 @@ export const planDelete = async (folders: string[], photos: string[], videos = f
 // Work on many files, which goes on in the server
 export interface Job {
 	id: string;
-	kind: 'delete' | 'undelete' | 'index';
+	kind: 'delete' | 'undelete' | 'index' | 'duplicates' | 'move' | 'rename' | 'unmove';
 	total: number;
 	done: number;
 	failed: number;
 	reason: string; // why the last one failed
 	running: boolean;
-	item: string; // its id in the list of deleted media
+	item: string; // its id in the list of deleted media, or the one to undo moving
 	photos: string[]; // their ids, at the end
+	arrived?: string[]; // the new ids of those that were moved
+	label?: string; // where they were moved to, or the new name of the folder
 	videos: boolean; // it is about videos
 	size: number; // of all files, in bytes
 	copied: number; // so far
 	count: number; // how many entries can be put back
+	phase?: 'files' | 'compare' | 'read'; // of a search for duplicates
+	items?: string[]; // ids in the list of deleted media, one for each source that duplicates were deleted in
 }
 
 export const deleteMany = async (plan: string, videos = false): Promise<Job> =>
@@ -349,7 +349,83 @@ export const getJob = async (kind = 'files'): Promise<Job> =>
 export const startIndex = async (folders: string[], photos: string[], large: boolean): Promise<Job> =>
 	(await checkedAdminRequest('index', { folders, photos, large })).json();
 
+// The folders that something can be moved to
+export interface MovePlaces {
+	inside: string; // the place that they are in: a source and the path in it, such as Family/2019. Empty for the list of sources.
+	sources: number; // that can be moved to
+	readOnly: number; // those that can't
+	from: string[]; // the folders that what is moved is in now. Two are enough to know that there are several.
+	folders: { path: string; name: string }[];
+	total: number; // which can be more than are listed
+}
+
+/** The folders in this place, or with a search all that have this in their name. Without a place, it is where these are now. */
+export const getMovePlaces = async (folders: string[], photos: string[], inside: string | undefined, search: string, videos = false): Promise<MovePlaces> =>
+	(await checkedAdminRequest('move/folders', { folders, photos, inside, search, ...kindOf(videos) })).json();
+
+export interface MovePlan {
+	id: string;
+	photos: number;
+	hidden: number; // how many of these the filter hides
+	others: number; // files that belong to single photos
+	merged: string[]; // names of folders that are already there
+	to: string; // with the source
+	copies: boolean; // at least some have to be copied, because they are on another disk or in another source
+	size: number; // of those, in bytes
+}
+
+/** What would be moved to this folder, or to a new one in it */
+export const planMove = async (folders: string[], photos: string[], to: string, name: string, videos = false): Promise<MovePlan> =>
+	(await checkedAdminRequest('move/plan', { folders, photos, to, new: name, page: pageOpen(), ...kindOf(videos) })).json();
+
+export const startMove = async (plan: string, videos = false): Promise<Job> =>
+	(await checkedAdminRequest('move/start', { plan, ...kindOf(videos) })).json();
+
+export const renameFolder = async (folder: string, name: string, videos = false): Promise<Job> =>
+	(await checkedAdminRequest('move/rename', { folders: [folder], photos: [], name, ...kindOf(videos) })).json();
+
+export const undoMove = async (id: string): Promise<Job> => (await checkedAdminRequest('move/undo', { id })).json();
+
 export const stopJob = (id: string) => checkedAdminRequest('job/stop', { id });
+
+export interface Duplicate {
+	id: string;
+	path: string; // with its source
+	marked: boolean; // it is a favorite
+	mark: string; // the name of its category, or empty if that isn't in use
+	time: number; // of the file, in seconds
+	readOnly: boolean;
+}
+
+/** Photos that are the same file. The first one is the one that should stay. */
+export interface DuplicateGroup {
+	id: string;
+	size: number; // of each, in bytes
+	files: Duplicate[];
+}
+
+export interface Duplicates {
+	searched: number; // when, in seconds, or 0
+	total: number; // which can be more groups than are listed
+	hidden: number; // groups that someone wants to keep
+	groups: DuplicateGroup[];
+	destructive: boolean;
+}
+
+export const getDuplicates = async (): Promise<Duplicates> =>
+	(await checkedAdminRequest('duplicates' + forClient())).json();
+
+export const getDuplicatePreview = async (id: string) =>
+	(await checkedAdminRequest(`duplicates/${encodeURIComponent(id)}` + forClient())).blob();
+
+export const searchDuplicates = async (): Promise<Job> => (await checkedAdminRequest('duplicates/search', {})).json();
+
+/** Doesn't show these groups anymore, or without any shows all of them again */
+export const keepDuplicates = (groups?: string[]) => checkedAdminRequest('duplicates/keep', { groups });
+
+/** Deletes these photos, by the id of their group */
+export const deleteDuplicates = async (chosen: Record<string, string[]>): Promise<Job> =>
+	(await checkedAdminRequest('duplicates/delete', { delete: chosen })).json();
 
 export interface DeletedPhoto {
 	id: string;

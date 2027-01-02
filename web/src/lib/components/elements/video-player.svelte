@@ -15,7 +15,7 @@
 	import Mark from './mark.svelte';
 	import MarkFlight, { FLIGHT_MS } from './mark-flight.svelte';
 	import TrashCanIcon from './trash-can.svelte';
-	import { HOLD_FOR_TYPES, markLabel, nextMark, typeOfKey } from '$lib/constants/favorites';
+	import { HOLD_FOR_TYPES, markLabel, nextMark } from '$lib/constants/favorites';
 	import { holdButton } from '$lib/hooks/holdButton';
 	import { isNear, isNearTop } from '$lib/constants/near';
 	import { canHear, canPlay, canSetVolume, lengthText, type VideoFormat } from '$lib/constants/video';
@@ -203,7 +203,7 @@
 		const at = $rightHeldAt;
 		if (at) untrack(() => chooseMark(at, 'picture'));
 	});
-	const changeMark = () => setMark(nextMark(mark ?? '', $configStore.favoriteTypes));
+	const changeMark = () => setMark(nextMark(mark ?? '', $configStore));
 
 	// On touch screens, a tap shows all controls for a moment. With a mouse, they show while it moves close
 	// to any of them, and while the video is paused. A key shows only what it is for.
@@ -297,13 +297,13 @@
 		if (!event.buttons) near = isNearAny(event);
 	}
 
-	// The wheel moves through the video: up is forward. While the browser looks for a place, what is turned meanwhile adds up to one jump.
+	// The wheel moves through the video: down is forward. While the browser looks for a place, what is turned meanwhile adds up to one jump.
 	let wheelTo: number | undefined;
 
 	function onWheel(event: WheelEvent) {
 		if (event.ctrlKey || message) return;
 		event.preventDefault();
-		const clicks = -(isMouseWheel(event) ? wheelClicks(event) : event.deltaY / 100);
+		const clicks = isMouseWheel(event) ? wheelClicks(event) : event.deltaY / 100;
 		const { duration } = video;
 		if (!clicks || !Number.isFinite(duration)) return;
 		const step = Math.max(1, Math.min(30, 0.02 * duration));
@@ -434,7 +434,6 @@
 		if (event.key === 'Tab') showControls(); // to all of them
 		event.stopPropagation();
 		const onButton = !!at?.closest?.('#video-player button');
-		const type = typeOfKey(event.key);
 		if (event.key === 'Tab' || (onButton && [' ', 'Enter'].includes(event.key))) return;
 		if (event.key === 'Escape') close();
 		else if (event.key === ' ') {
@@ -457,10 +456,7 @@
 		else if (event.key.toLowerCase() === 'i') {
 			if (!event.repeat) toggleName();
 		}
-		else if (type && !event.repeat) {
-			if ($configStore.favoriteTypes?.includes(type.id)) setMark(mark === type.id ? '' : type.id);
-			showPart('top');
-		} else return;
+		else return;
 		if (BAR_KEYS.includes(event.key.toLowerCase())) showPart('bar');
 		event.preventDefault();
 	}
@@ -614,8 +610,8 @@
 					id="favorite-video"
 					data-shown
 					class="round small-on-phones relative size-11"
-					aria-label={markLabel(mark, $configStore.favoriteTypes)}
-					title={touch ? undefined : `${markLabel(mark, $configStore.favoriteTypes)}. ${HOLD_FOR_TYPES}`}
+					aria-label={markLabel(mark, $configStore)}
+					title={touch ? undefined : `${markLabel(mark, $configStore)}. ${HOLD_FOR_TYPES}`}
 					onmousedown={keepFocus}
 					use:holdButton={{ opens: true, onhold: () => chooseMark(), of: $viewedVideo?.id }}
 					onclick={changeMark}

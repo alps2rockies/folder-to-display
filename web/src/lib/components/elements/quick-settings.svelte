@@ -20,6 +20,7 @@
 	import ColorSlider from './color-slider.svelte';
 	import StepSlider from './step-slider.svelte';
 	import { configStore } from '$lib/stores/config.store';
+	import { splitZoom } from '$lib/stores/zoomLevels';
 	import { canMove, FRAME_SHAPES, frameShape, GRID_SIZES } from '$lib/constants/grid';
 	import { layouts } from '$lib/constants/pinch';
 	import { WALL_SIZE, wallSizes } from '$lib/constants/wall';
@@ -59,6 +60,7 @@
 	const FADE_MS = 2250; // the same as in the style below
 	const RECHECK_MS = 500; // while a list or an error keeps it open
 	const LIST_OPEN_MS = 60000; // for browsers that don't say whether a list is open
+	const NEXT_RIGHT_MS = 500; // from one right click to the next
 	const TOUCH_HOLD_MS = 500;
 	const CLOSED_BY_TOUCH_MS = 25000; // since the last touch. Without any for 30 seconds, a photo closes by itself.
 	const TAP_END_MS = 400; // a tap can still click this long after the finger is up
@@ -80,7 +82,6 @@
 	let modeListOpen = $state(false);
 	const buttonsShown = $derived(open || modeListOpen || ($galleryOpen ? $galleryBars : buttonVisible));
 	$effect(() => menuButtonShown.set(buttonsShown));
-	let screenName = $state('');
 	let message = $state('');
 	let unsaved: api.ClientSettingsDto = $state({});
 	let values = $derived({ ...$configStore, ...unsaved });
@@ -102,6 +103,8 @@
 	});
 	const background = $derived($galleryOpen ? inGallery(values.background) : values.background);
 	const isGrid = $derived(values.layout === 'grid');
+	// Zooming changes these too
+	const onlyHere = $derived($currentMode === 'wall' ? 'The picture size is' : $galleryOpen ? '' : isGrid ? 'The layout and grid size are' : 'The layout is');
 	const byDate = $derived((values.folderOrder ?? 'name') !== 'name');
 
 	// The slider position nearest to a time that was typed on the admin page
@@ -283,16 +286,11 @@
 		}
 	}
 
-	async function toggle() {
+	function toggle() {
 		if (open) return close();
 		open = true;
 		message = '';
 		onActivity();
-		try {
-			screenName = (await api.getDevice()).name;
-		} catch (err) {
-			message = (err as Error).message;
-		}
 	}
 
 	function close() {
@@ -334,10 +332,11 @@
 		saving = saving.then(async () => {
 			const changes = $state.snapshot(unsaved);
 			if (!Object.keys(changes).length) return;
+			const { zoom, others } = splitZoom(changes);
 			try {
-				const config = await api.saveDeviceSettings(changes);
+				if (Object.keys(zoom).length) configStore.zoom(zoom);
+				if (Object.keys(others).length) configStore.ps(await api.saveDeviceSettings(others));
 				message = '';
-				configStore.ps(config);
 			} catch (err) {
 				message = `Not saved. ${(err as Error).message}`;
 			}
@@ -391,7 +390,7 @@
 		});
 	}
 
-	// A right click, the back button of a mouse, three taps and three quick presses of Escape only turn it on, so that no accident can bring the other photos back
+	// Two quick right clicks, the back button of a mouse, three taps and three quick presses of Escape only turn it on, so that no accident can bring the other photos back
 	let shieldFlash: 'on' | 'off' | undefined = $state();
 	let flashTimer: number | undefined;
 
@@ -450,15 +449,24 @@
 	let onPhoto = false; // where the last press of the right button was
 	let namesTimer: number | undefined;
 
-	// In the slideshow and on the wall, holding it opens the list too. A click turns on the shield when it is let go, also a
-	// slow one. Once the mouse has moved, it was for the list.
+	// In the slideshow and on the wall, holding it opens the list too.
 	let onScreen = false;
 	let rightAt: { x: number; y: number } | undefined; // while it is down
 	let rightWasHeld = false;
 
+	// Two right clicks turn on the shield. One alone does nothing, or closes what is open.
+	let lastRight: { x: number; y: number; time: number } | undefined;
+
+	function onRightClick({ clientX: x, clientY: y, timeStamp: time }: MouseEvent) {
+		const again = !!lastRight && time - lastRight.time < NEXT_RIGHT_MS && Math.hypot(x - lastRight.x, y - lastRight.y) < NEXT_TAP_DISTANCE;
+		lastRight = again ? undefined : { x, y, time };
+		if (again && shieldReady()) shieldOn(insideScreen(x, y));
+	}
+
 	function onRightPress(event: PointerEvent) {
 		endRightPress();
 		onPhoto = onScreen = rightWasHeld = false;
+		if (event.button !== 2 && !event.ctrlKey) lastRight = undefined;
 		const { clientX: x, clientY: y } = event;
 		if (event.pointerType === 'touch' || event.button !== 2 || (event.target as Element).closest('[data-quick-settings], input')) return;
 		onPhoto = !!($viewedPhoto || $viewedVideo);
@@ -469,6 +477,7 @@
 		namesTimer = window.setTimeout(() => {
 			namesTimer = undefined;
 			rightWasHeld = true;
+			lastRight = undefined;
 			$namesHeld = onPhoto;
 			$rightHeldAt = new DOMRect(x, y);
 		}, NAMES_AFTER_MS);
@@ -477,10 +486,12 @@
 	function onRightRelease(event: PointerEvent) {
 		if (event.button !== 2) return;
 		const from = rightAt;
-		if (onPhoto && namesTimer) $viewedPhoto = $viewedVideo = undefined; // it was a click
+		const wasClick = !!namesTimer;
 		endRightPress();
-		if (!onScreen || !from || !shieldReady()) return;
-		if (Math.hypot(event.clientX - from.x, event.clientY - from.y) <= HOLD_MOVE) shieldOn(insideScreen(event.clientX, event.clientY));
+		if (!from || !wasClick) return;
+		if (onPhoto) $viewedPhoto = $viewedVideo = undefined;
+		else if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > HOLD_MOVE) return;
+		onRightClick(event);
 	}
 
 	function endRightPress() {
@@ -509,7 +520,7 @@
 		event.preventDefault();
 		if ($viewedPhoto) $viewedPhoto = undefined; // Control and a click on a Mac
 		else if ($viewedVideo) $viewedVideo = undefined;
-		else shieldOn(insideScreen(event.clientX, event.clientY));
+		onRightClick(event);
 	}
 
 	const BACK_BUTTON = 3; // on the side of a mouse
@@ -530,7 +541,7 @@
 		if (event.button === WHEEL_BUTTON && wheelHeld) return event.preventDefault(); // or the browser would start to scroll
 		if (event.button !== 0 || byTouch) return;
 		if (offPress) return event.preventDefault(); // or Shift would select text
-		if (event.detail === 1) onSplash = !!document.getElementById('logo') && !(event.target as Element).closest('#opening-modes');
+		if (event.detail === 1) onSplash = !!document.getElementById('logo') && !(event.target as Element).closest('[data-opening]');
 		if (event.detail !== 2 || !onSplash || !shieldReady()) return;
 		onSplash = false;
 		if ((event.target as Element).closest('[data-quick-settings], input')) return;
@@ -846,7 +857,7 @@
 	});
 </script>
 
-{#snippet checkbox(key: 'kenBurns' | 'imageFill' | 'keepTop' | 'wallMotion' | 'gridWideCells', text: string, disabled = false)}
+{#snippet checkbox(key: 'kenBurns' | 'imageFill' | 'keepTop' | 'wallMotion' | 'gridWideCells' | 'groupBySource', text: string, disabled = false)}
 	<label class="flex items-center gap-3" class:opacity-50={disabled}>
 		<input
 			class="size-5"
@@ -964,7 +975,7 @@
 			<div>
 				<div class="flex items-start gap-2">
 					<h2 class="min-w-0 flex-auto self-center text-lg font-semibold wrap-break-word">
-						{screenName || 'This screen'}
+						Quick settings
 					</h2>
 					{#if canFullscreen}
 						<button
@@ -992,7 +1003,7 @@
 					<a
 						id="settings"
 						class="action flex-none"
-						href="/admin#this-screen"
+						href="/admin"
 						title="Settings"
 						aria-label="Settings"
 						onclick={openAdmin}
@@ -1000,7 +1011,7 @@
 						<Icon path={mdiCog} size="1.5rem" ariaHidden />
 					</a>
 				</div>
-				<p class="mt-1 text-sm opacity-75">Changes apply to this screen only.</p>
+				<p class="mt-1 text-sm opacity-75">Changes apply to all screens{onlyHere ? `. ${onlyHere} only for this browser` : ''}.</p>
 			</div>
 
 			<div class="flex flex-col gap-2">
@@ -1068,8 +1079,8 @@
 							</select>
 						{/if}
 					</div>
-					<p class="mt-1 text-sm opacity-75">The order applies to all screens.</p>
 				</div>
+				{@render checkbox('groupBySource', 'Group by source')}
 			{:else}
 			<label class="row">
 				Layout

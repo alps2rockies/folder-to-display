@@ -26,6 +26,7 @@
 
 	const UNDO_MS = 2000; // on a large photo
 	const UNDO_GALLERY_MS = 3000;
+	const UNDO_MOVE_MS = 15000; // the server can still do it until folders that are empty now are removed
 	const PROGRESS_MS = 500;
 	const ERROR_MS = 6000;
 	const COUNT_MS = 5000; // the number is asked for at most this often
@@ -34,7 +35,7 @@
 	const FADE_MS = 2250; // the same as in the style below
 
 	// The line with Undo
-	let last: { item: string; photo: string; inGallery?: boolean } | undefined; // the photo that was just deleted
+	let last: { item: string; photo: string; inGallery?: boolean; moved?: boolean } | undefined; // the photo that was just deleted, or what was moved
 	let line: 'undo' | 'error' | 'job' | undefined = $state();
 	let undoText = $state('');
 	let undoMs = UNDO_MS;
@@ -58,10 +59,10 @@
 
 	const shield = $derived($shieldPending ?? !!$configStore.defaultOnly);
 	const hasShield = $derived(!!$configStore.defaultSource || shield);
-	const types = $derived(favoriteTypes($configStore.favoriteTypes));
+	const types = $derived(favoriteTypes($configStore));
 	let wanted: string[] | undefined = $state.raw(); // the filter, until it is saved
 	const filter = $derived(wanted ?? $configStore.favoriteFilter ?? []);
-	const everything = $derived(types.length > 1 && isEverything(filter, $configStore.favoriteTypes));
+	const everything = $derived(types.length > 1 && isEverything(filter, $configStore));
 
 	const forWall = $derived($wallOpen && !$galleryOpen && !!$configStore.hasVideos);
 	let videosWanted: boolean | undefined = $state(); // the switch for its videos, until it is saved
@@ -73,7 +74,10 @@
 	let there: { place: string; types: string[] } | undefined = $state.raw();
 	const typesThere = $derived(there?.place === place ? there.types : undefined);
 	// Those that nothing here has filter nothing
-	const names = $derived(everything && typesThere?.length !== 0 ? 'Everything marked' : types.filter(({ id }) => filter.includes(id) && (typesThere?.includes(id) ?? true)).map(({ name }) => name).join(', '));
+	// Outside of the photo and video folders, it is always in all folders
+	const inFolders = $derived($galleryOpen && !$viewedPhoto && !$viewedVideo);
+	const everythingName = $derived(inFolders ? 'Everything Marked in Folder' : 'Everything Marked');
+	const names = $derived(everything && typesThere?.length !== 0 ? (inFolders && $configStore.favoritesFlat ? 'Everything Marked in All Folders' : everythingName) : types.filter(({ id }) => filter.includes(id) && (typesThere?.includes(id) ?? true)).map(({ name }) => name).join(', '));
 	const listedTypes = $derived(types.filter(({ id }) => typesThere?.includes(id)));
 	const symbolVisible = $derived(symbol ?? ($menuButtonShown && ($galleryOpen || !mouseAway)));
 	let filterProblem = $state('');
@@ -339,10 +343,10 @@
 		`${number.toLocaleString()} ${videos ? 'video' : 'file'}${number === 1 ? '' : 's'}`;
 
 	/** Videos can be large, so it shows how much of them is done */
-	const progress = ({ done, failed, total, videos, size, copied }: api.Job) => {
+	const progress = ({ kind, done, failed, total, videos, size, copied }: api.Job) => {
 		const percent = `${Math.min(99, Math.floor((100 * copied) / (size || 1)))}%`;
 		if (videos && total === 1) return percent;
-		return `${(done + failed).toLocaleString()} of ${files(total, videos)}${videos ? `, ${percent}` : ''}`;
+		return `${(done + failed).toLocaleString()} of ${files(total, videos)}${videos || kind === 'move' || kind === 'unmove' ? (size ? `, ${percent}` : '') : ''}`;
 	};
 
 	/** Shows how far it is until it ends, and returns the end. The server goes on also without this. */
@@ -386,6 +390,13 @@
 				forgetWaiting();
 			}
 		}
+		if (now.arrived) {
+			// With their new ids, they are like other photos
+			const arrived = new Set(now.id === started.id ? now.arrived : []);
+			$videosLeaving = new Set([...$videosLeaving].filter((id) => !arrived.has(id)));
+			$removedPhotos = new Set([...$removedPhotos, ...ids].filter((id) => !arrived.has(id)));
+			return now;
+		}
 		$removedPhotos =
 			now.kind === 'delete'
 				? new Set([...$removedPhotos, ...ids])
@@ -395,7 +406,7 @@
 	}
 
 	const failures = ({ failed, reason, kind, videos }: api.Job) =>
-		failed ? ` ${files(failed, videos)} ${kind === 'delete' ? 'stayed in place' : 'could not be put back'}. ${reason}.`.replace('..', '.') : '';
+		failed ? ` ${files(failed, videos)} ${kind === 'undelete' ? 'could not be put back' : 'stayed in place'}. ${reason}.`.replace('..', '.') : '';
 
 	$effect(() => {
 		const why = $deleteProblem;
@@ -416,6 +427,18 @@
 		$deletingMany = undefined;
 		try {
 			const ended = await follow(started);
+			if (ended.arrived) {
+				if (!ended.done) {
+					error = ended.reason || 'Stopped. Nothing was moved.';
+					return showLine('error', ERROR_MS);
+				}
+				const stopped = !ended.failed && ended.done < ended.total ? ' Stopped before the end.' : '';
+				last = { item: ended.item, photo: '', moved: true };
+				undoText = `${ended.kind === 'rename' ? 'Renamed' : 'Moved'} to ${ended.label?.replaceAll('/', ' / ')}.${failures(ended) || stopped}`;
+				if (!ended.failed && ended.reason) undoText += ` ${ended.reason}.`;
+				undoMs = UNDO_MOVE_MS;
+				return showLine('undo', undoMs);
+			}
 			if (!ended.done) {
 				error = ended.reason || (ended.videos ? 'Stopped. No video was deleted.' : 'Nothing was deleted.');
 				return showLine('error', ERROR_MS);
@@ -488,13 +511,19 @@
 		return photo;
 	}
 
+	async function moveBack(item: string) {
+		const ended = await follow(await api.undoMove(item));
+		if (ended.failed || ended.done < ended.total) throw new Error(`${files(ended.done, ended.videos)} moved back.${failures(ended)}`);
+		return '';
+	}
+
 	async function undo() {
 		if (!last || working) return;
-		const { item, inGallery } = last;
+		const { item, inGallery, moved } = last;
 		working = true;
 		window.clearTimeout(lineTimer);
 		try {
-			const photo = await putBack(item);
+			const photo = await (moved ? moveBack(item) : putBack(item));
 			if (last.item === item) hideLine();
 			if (photo && !inGallery) onundo(photo);
 		} catch (err) {
@@ -731,7 +760,7 @@
 				<button type="button" class="undo" disabled={working} onmousedown={keepFocus} onclick={undo}>Undo</button>
 			{:else if line === 'job' && job}
 				<span class="py-2">
-					{job.kind === 'delete' ? 'Deleting' : 'Putting back'}: {progress(job)}
+					{{ delete: 'Deleting', move: 'Moving', rename: 'Renaming', unmove: 'Moving back' }[job.kind as string] ?? 'Putting back'}: {progress(job)}
 				</span>
 				<button
 					type="button"
@@ -861,11 +890,11 @@
 						onclick={toggleEverything}
 					>
 						<Icon path={mdiHeartMultiple} size="1.6rem" class="flex-none" ariaHidden />
-						<span class="flex-auto">Everything marked</span>
+						<span class="flex-auto">{everythingName}</span>
 						<span class="track"></span>
 					</button>
 				{/if}
-				{#if $galleryOpen && names && !$viewedPhoto && !$viewedVideo}
+				{#if inFolders && names}
 					<button
 						type="button"
 						id="everywhere"
@@ -875,7 +904,7 @@
 						onmousedown={keepFocus}
 						onclick={toggleEverywhere}
 					>
-						<span class="flex-auto">From all Sources</span>
+						<span class="flex-auto">{types.length > 1 ? '... in All Folders' : 'Marked in All Folders'}</span>
 						<span class="track"></span>
 					</button>
 				{/if}
@@ -1040,6 +1069,7 @@
 			--scale: 0.7;
 			top: calc(4rem / var(--scale));
 			left: calc(0.75rem / var(--scale));
+			max-width: calc((100vw - 1.5rem) / var(--scale));
 			max-height: calc((100dvh - 5rem) / var(--scale));
 			zoom: var(--scale);
 		}

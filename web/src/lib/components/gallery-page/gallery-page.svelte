@@ -25,6 +25,8 @@
 	import DeleteQuestion from './delete-question.svelte';
 	import IndexLine from './index-line.svelte';
 	import IndexQuestion from './index-question.svelte';
+	import MoveQuestion from './move-question.svelte';
+	import RenameQuestion from './rename-question.svelte';
 	import { galleryLayout, sizeForTile, sizeSteps, stepOf, tilesBetween } from '$lib/constants/gallery';
 	import { ONE_BUTTON } from '$lib/constants/modeButtons';
 	import { modes } from '$lib/modes';
@@ -33,6 +35,7 @@
 	import { holdButton } from '$lib/hooks/holdButton';
 	import { configStore } from '$lib/stores/config.store';
 	import { saveSizes, setSize, sizeOf } from '$lib/stores/folderSizes';
+	import { keepZoomLevel, zoomLevel } from '$lib/stores/zoomLevels';
 	import { adminOpen, adminReturns, chosenFound, deletingMany, folderLineShown, folderQuestionOpen, folderWanted, galleryAmong, galleryAtTop, galleryBars, galleryOpen, markChanged, markChoice, holdingShield, photoDeleted, playingPhotos, removedPhotos, searchOpen, searchWanted, undoLineShown, videoPlaying, videosLeaving, videosOpen, viewedPhoto, viewedVideo, wheelTaken, thirdTwoFingerTap } from '$lib/stores/viewer.store';
 	import { Thumbnails } from './thumbnails';
 
@@ -99,7 +102,7 @@
 	let chosen: ReadonlySet<string> = $state.raw(new Set());
 	const chosenCount = $derived(chosen.size);
 	let size = $state($configStore.gallerySize ?? 8); // of this folder
-	let resultSize: number | undefined; // of the results, which begin with the same size at each search
+	let resultSize: number | undefined; // of the results, which begin with the size of the last search
 	const steps = $derived(sizeSteps(width, height));
 	const step = $derived(stepOf(size, steps, width, height));
 	// The controls are over the photos. On a phone, a selection adds a second row to the bar at the top.
@@ -114,13 +117,17 @@
 	const crowded = $derived(isNarrow || width / 2 + halfNotice * rem > width - taken * rem);
 	const above = $derived(((secondRow ? 2.8 : 0) + 3.6) * rem);
 	const below = 5 * rem;
-	const heading = $derived($searchOpen || folder.filtered ? HEADING * rem : 0);
+	// At the top, each source can have its own heading
+	const sources = $derived($configStore.groupBySource && (folder.sources?.length ?? 0) > 1 ? folder.sources! : []);
+	const folders = $derived(sources.length ? folder.folders.toSorted((a, b) => a.group! - b.group!) : folder.folders);
+	const heading = $derived($searchOpen || folder.filtered || sources.length ? HEADING * rem : 0);
 	// First all folders and then all files, in the order of the lists
 	const groups = $derived.by(() => {
-		const { folders, photos } = folder;
+		const { photos } = folder;
 		if (!$searchOpen) {
+			const bySource = sources.map((title, i) => ({ title, count: folders.filter((x) => x.group === i).length }));
 			return [
-				{ title: 'Folders', count: folders.length },
+				...(sources.length ? bySource.filter((x) => x.count) : [{ title: 'Folders', count: folders.length }]),
 				{ title: videos ? 'Videos' : 'Photos', count: photos.length }
 			];
 		}
@@ -145,8 +152,9 @@
 			return near.map((x) => ({ ...x, index: first + x.index, tile: section.tile }));
 		});
 	}
-	const folderTiles = $derived(between(0, layout.sections.length / 2));
-	const photoTiles = $derived(between(layout.sections.length / 2, layout.sections.length));
+	const folderSections = $derived($searchOpen ? 2 : groups.length - 1);
+	const folderTiles = $derived(between(0, folderSections));
+	const photoTiles = $derived(between(folderSections, groups.length));
 
 	async function loadKind(wanted: string, video: boolean): Promise<api.GalleryFolder> {
 		const answer = await api.getGalleryFolder(bare(wanted), video, undefined, api.isSearch(wanted) ? undefined : bare(wholeAt));
@@ -223,7 +231,7 @@
 					(api.isSearch(wanted)
 						? nothingFound(wanted, answer.filtered)
 						: answer.filtered
-							? `Nothing on this page is marked${everything ? '' : ` as ${filter.map((x) => favoriteType(x)?.name).join(' or ')}`}.`
+							? `Nothing on this page is marked${everything ? '' : ` as ${filter.map((x) => favoriteType(x, $configStore)?.name).join(' or ')}`}.`
 							: `There are no ${wordFor(video)}s here.`);
 				if (!problem && answer.filtered && !api.isSearch(wanted)) offer = answer.inMarked || $configStore.favoritesFlat ? 'whole' : 'all';
 				if (looking) retryTimer = window.setTimeout(() => show(wanted, true, from, before), RETRY_MS);
@@ -254,7 +262,7 @@
 				const there = new Set([...answer.folders, ...answer.photos].map((x) => x.id));
 				chosen = new Set([...chosen].filter((x) => there.has(x)));
 			}
-			if (api.isSearch(wanted)) size = resultSize ??= sizeForTile(RESULT_TILE, width || window.innerWidth, height || window.innerHeight);
+			if (api.isSearch(wanted)) size = resultSize ??= zoomLevel('results') ?? sizeForTile(RESULT_TILE, width || window.innerWidth, height || window.innerHeight);
 			else if (id !== wanted || !loaded) {
 				size = sizeOf(answer.path.map((x) => sizeKey(x.id))) ?? $configStore.gallerySize ?? 8;
 			}
@@ -348,7 +356,7 @@
 
 	// Another filter in the menu at the top left
 	const filter = $derived($configStore.favoriteFilter ?? []);
-	const everything = $derived(filter.length > 0 && isEverything(filter, $configStore.favoriteTypes));
+	const everything = $derived(filter.length > 0 && isEverything(filter, $configStore));
 	const filterNow = $derived(filter.join());
 	const typesNow = $derived(`${$configStore.favoriteTypes}`);
 	const listNow = $derived(`${filter.length > 0 && !!$configStore.favoritesFlat}`); // what is marked in all folders
@@ -382,6 +390,19 @@
 			places.clear();
 			if (!viewing) place(0);
 			show(id, true);
+		});
+	});
+
+	// With or without headings for the sources, the tiles at the top are in other places
+	const groupedNow = $derived(!!$configStore.groupBySource);
+	let groupedBefore: boolean | undefined;
+	$effect(() => {
+		const changed = groupedBefore !== undefined && groupedBefore !== groupedNow;
+		groupedBefore = groupedNow;
+		if (!changed) return;
+		untrack(() => {
+			places.delete('');
+			if (!id && !viewing) tick().then(() => place(0));
 		});
 	});
 
@@ -458,7 +479,7 @@
 		});
 	});
 
-	const typesInUse = $derived(favoriteTypes($configStore.favoriteTypes));
+	const typesInUse = $derived(favoriteTypes($configStore));
 	// These are no longer part of what the filter shows, but stay until the folder is opened again
 	let gone: ReadonlySet<string> = $state.raw(new Set());
 	let goneAsked = 0;
@@ -525,7 +546,7 @@
 		if (!folders.length && !photos.length) return say("A whole source can't be marked");
 		if (!(await setMark(folders.map((x) => x.id), photos.map((x) => x.id), mark))) return;
 		const count = (folders.length + photos.length).toLocaleString();
-		const text = mark ? `${count} marked as ${favoriteType(mark)?.name}` : `${count} no longer marked`;
+		const text = mark ? `${count} marked as ${favoriteType(mark, $configStore)?.name}` : `${count} no longer marked`;
 		say(left ? `${text}, but not ${left > 1 ? 'the whole sources' : 'the whole source'}` : text);
 		clearChosen();
 	}
@@ -539,7 +560,7 @@
 	function clearChosen() {
 		chosen = new Set();
 		marking = false;
-		asking = indexing = undefined;
+		asking = indexing = moving = renaming = undefined;
 	}
 
 	let lastChosen = '';
@@ -553,7 +574,7 @@
 
 	/** Also selects everything between this one and the last one, in the order on screen */
 	function chooseUpTo(id: string) {
-		const ids = [...folder.folders, ...folder.photos].map((x) => x.id);
+		const ids = [...folders, ...folder.photos].map((x) => x.id);
 		const [from, to] = [ids.indexOf(lastChosen), ids.indexOf(id)].sort((a, b) => a - b);
 		if (!chosen.size || from < 0) {
 			if (!chosen.has(id)) choose(id);
@@ -621,11 +642,10 @@
 
 	async function ask(folders: { id: string; name: string }[], photos: string[], video = false) {
 		if (asking) return;
-		const count = (number: number, name: string) => (number ? [`${number.toLocaleString()} ${name}${number > 1 ? 's' : ''}`] : []);
 		const title =
 			folders.length === 1 && !photos.length
 				? `Delete the folder “${folders[0].name}”?`
-				: `Delete ${[...count(folders.length, 'folder'), ...count(photos.length, wordFor(video))].join(' and ')}?`;
+				: `Delete ${[...countText(folders.length, 'folder'), ...countText(photos.length, wordFor(video))].join(' and ')}?`;
 		const ids = [...folders.map((x) => x.id), ...photos];
 		const question = (asking = { title, ids, video });
 		try {
@@ -638,6 +658,35 @@
 
 	const askChosen = () =>
 		ask(chosenItems.folders, chosenItems.photos.map((x) => x.id), chosenVideos > 0);
+
+	const countText = (number: number, name: string) => (number ? [`${number.toLocaleString()} ${name}${number > 1 ? 's' : ''}`] : []);
+
+	// Moving to another folder of the same source, and renaming a folder. The line at the bottom then shows how far it is.
+	let moving: { what: string; folders: string[]; photos: string[]; video: boolean } | undefined = $state.raw();
+	let renaming: { id: string; name: string; video: boolean } | undefined = $state.raw();
+	// Whole sources stay where they are, and the server moves photos and videos separately
+	const canMoveChosen = $derived((!chosenVideos || chosenVideos === chosenCount) && !chosenItems.folders.some((x) => x.whole));
+	const canRenameChosen = $derived(chosenCount === 1 && chosenItems.folders.length === 1 && !chosenItems.folders[0].whole);
+
+	function askMove() {
+		const { folders, photos } = chosenItems;
+		const video = chosenVideos > 0;
+		const what =
+			folders.length === 1 && !photos.length
+				? `the folder “${folders[0].name}”`
+				: [...countText(folders.length, 'folder'), ...countText(photos.length, wordFor(video))].join(' and ');
+		moving = { what, folders: folders.map((x) => bare(x.id)), photos: photos.map((x) => x.id), video };
+	}
+
+	function askRename() {
+		const [{ id, name, video }] = chosenItems.folders;
+		renaming = { id: bare(id), name, video: !!video };
+	}
+
+	function followMove(job: api.Job) {
+		$deletingMany = job;
+		clearChosen();
+	}
 
 	async function deletePlanned(plan: string) {
 		const question = asking;
@@ -742,7 +791,7 @@
 	let zoomVisible = $state(true); // and the line about indexing
 	let pointerOn = ''; // the bar that the mouse is on
 	let mouseAt = '';
-	const held = $derived(chosen.size > 0 || !!asking || !!indexing);
+	const held = $derived(chosen.size > 0 || !!asking || !!indexing || !!moving || !!renaming);
 	// Without enough tiles to reach the bottom of the window, nothing is gained by hiding the bar
 	const full = $derived(layout.height - below > height);
 	const topShown = $derived($galleryBars || held);
@@ -876,7 +925,10 @@
 		const wanted = Math.max(0, Math.min(steps.length - 1, from + change));
 		if (wanted === step) return;
 		keepMiddle(() => (size = steps[wanted]));
-		if ($searchOpen) return void (resultSize = size);
+		if ($searchOpen) {
+			resultSize = size;
+			return keepZoomLevel('results', size);
+		}
 		setSize(sizeKey(id), size);
 		saveSoon();
 	}
@@ -887,9 +939,16 @@
 	}
 
 	let names = $state($configStore.galleryNames !== false);
+	let namesChanged = false; // and not saved yet
+	// Another screen can change it too
+	$effect(() => {
+		const now = $configStore.galleryNames !== false;
+		if (!namesChanged) names = now;
+	});
 
 	function toggleNames() {
 		names = !names;
+		namesChanged = true;
 		saveSoon();
 	}
 
@@ -901,13 +960,14 @@
 	async function save() {
 		saveTimer = undefined;
 		saveSizes();
-		// The size at the top is also for folders that have none, in case this browser forgets them
-		const top = (home ? undefined : sizeOf([''])) ?? $configStore.gallerySize;
-		if (top === $configStore.gallerySize && names === ($configStore.galleryNames !== false)) return;
+		if (!namesChanged) return;
+		const wanted = names;
 		try {
-			configStore.ps(await api.saveDeviceSettings({ gallerySize: top, galleryNames: names }));
+			const config = await api.saveDeviceSettings({ galleryNames: wanted });
+			if (names === wanted) namesChanged = false; // or it was pressed again, which saves again
+			configStore.ps(config);
 		} catch (err) {
-			console.warn('Could not save the size and names:', err);
+			console.warn('Could not save whether names show:', err);
 		}
 	}
 
@@ -1035,7 +1095,7 @@
 
 	function onKey(event: KeyboardEvent) {
 		showBars();
-		if (viewing || asking || $folderQuestionOpen || $markChoice || indexing || event.defaultPrevented || inMenu(event)) return;
+		if (viewing || asking || $folderQuestionOpen || $markChoice || indexing || moving || renaming || event.defaultPrevented || inMenu(event)) return;
 		if (event.key.startsWith('Arrow')) return event.stopPropagation(); // they scroll, and aren't for the slideshow
 		if (event.ctrlKey || event.altKey || event.metaKey) return;
 		if (event.key === ' ') {
@@ -1057,7 +1117,7 @@
 	}
 
 	$effect(() =>
-		galleryAtTop.set(loaded && !chosen.size && !asking && !$folderQuestionOpen && !$markChoice && !indexing && !$viewedVideo && folder.path.length < 2)
+		galleryAtTop.set(loaded && !chosen.size && !asking && !$folderQuestionOpen && !$markChoice && !indexing && !moving && !renaming && !$viewedVideo && folder.path.length < 2)
 	);
 
 	// Sources, deleted files and the sign-in can have changed on the admin page
@@ -1214,14 +1274,14 @@
 	>
 		<div class="relative" style="height: {layout.height}px">
 			{#if heading}
-				{#each groups as { title, count }, i (title)}
+				{#each groups as { title, count }, i (i)}
 					{#if count}
-						<h2 style="top: {layout.sections[i].top - heading}px; height: {heading}px">{title}</h2>
+						<h2 style="top: {layout.sections[i].top - heading}px; height: {heading}px"><span class="truncate">{title}</span></h2>
 					{/if}
 				{/each}
 			{/if}
-			{#each folderTiles as { index, x, y, tile } (folder.folders[index].id)}
-				{@const { id, name, count, cover, mark, where, source, video, whole } = folder.folders[index]}
+			{#each folderTiles as { index, x, y, tile } (folders[index].id)}
+				{@const { id, name, count, cover, mark, where, source, video, whole } = folders[index]}
 				<div class="cell" data-cell={id} data-hold class:leaving={gone.has(id)} class:trashed={trashed.has(id)} style="left: {x}px; top: {y}px; width: {tile}px; height: {tile}px;">
 				<button
 					type="button"
@@ -1238,7 +1298,7 @@
 							<Icon path={mdiFolderOutline} size="0.75rem" class="flex-none" ariaHidden />
 						{/if}
 						<span class="min-w-0 flex-auto truncate">
-							{#if names}{name}{#if source}<span class="source"> {source}</span>{/if}{/if}
+							{#if names}{name}{#if source && !sources.length}<span class="source"> {source}</span>{/if}{/if}
 						</span>
 						<span class="flex-none">{count.toLocaleString()}</span>
 					</span>
@@ -1251,11 +1311,11 @@
 						class:on={mark}
 						class:given={justMarked.has(id)}
 						data-bar
-						aria-label={markLabel(mark, $configStore.favoriteTypes, name)}
-						title="{markLabel(mark, $configStore.favoriteTypes)}. {HOLD_FOR_TYPES}"
+						aria-label={markLabel(mark, $configStore, name)}
+						title="{markLabel(mark, $configStore)}. {HOLD_FOR_TYPES}"
 						use:holdButton={{ opens: true, onhold: () => chooseMarkOf(id, mark, !!video, true), of: id }}
 						onmousedown={keepFocus}
-						onclick={() => setMark([id], [], nextMark(mark, $configStore.favoriteTypes))}
+						onclick={() => setMark([id], [], nextMark(mark, $configStore))}
 					>
 						<Mark {mark} size="1.1rem" given={justMarked.has(id)} splash={justMarked.size === 1} />
 					</button>
@@ -1268,7 +1328,7 @@
 						aria-label="Delete the folder {name}"
 						title="Delete this folder"
 						onmousedown={keepFocus}
-						onclick={() => ask([folder.folders[index]], [])}
+						onclick={() => ask([folders[index]], [])}
 					>
 						<Icon path={mdiTrashCanOutline} size="1.1rem" ariaHidden />
 					</button>
@@ -1306,11 +1366,11 @@
 					class:on={mark}
 					class:given={justMarked.has(id)}
 					data-bar
-					aria-label={markLabel(mark, $configStore.favoriteTypes, name)}
-					title="{markLabel(mark, $configStore.favoriteTypes)}. {HOLD_FOR_TYPES}"
+					aria-label={markLabel(mark, $configStore, name)}
+					title="{markLabel(mark, $configStore)}. {HOLD_FOR_TYPES}"
 					onmousedown={keepFocus}
 					use:holdButton={{ opens: true, onhold: () => chooseMarkOf(id, mark, !!video), of: id }}
-					onclick={() => setMark([], [id], nextMark(mark, $configStore.favoriteTypes))}
+					onclick={() => setMark([], [id], nextMark(mark, $configStore))}
 				>
 					<Mark {mark} size="1.1rem" given={justMarked.has(id)} splash={justMarked.size === 1} />
 				</button>
@@ -1336,7 +1396,7 @@
 				<p role="status">{message}</p>
 				{#if offer}
 					<button type="button" id="show-more" class="action mt-4" onmousedown={keepFocus} onclick={offer === 'all' ? showEverywhere : showWhole}>
-						{offer === 'all' ? 'From all Sources' : 'Show whole folder'}
+						{offer === 'all' ? 'Show Marked in All Folders' : 'Show whole folder'}
 					</button>
 				{/if}
 			</div>
@@ -1373,7 +1433,7 @@
 		</div>
 		{#if chosen.size}
 			<div class="chosen" data-bar>
-				<span role="status">{chosen.size.toLocaleString()} selected</span>
+				<span role="status">{chosen.size.toLocaleString()}{' '}<span class="word">selected</span></span>
 				<div class="relative">
 					<button
 						type="button"
@@ -1391,6 +1451,12 @@
 				</div>
 				{#if signedIn && chosenVideos < chosenCount}
 					<button type="button" id="index-chosen" class="action" onmousedown={keepFocus} onclick={askIndex}>Index</button>
+				{/if}
+				{#if deletable && canMoveChosen}
+					<button type="button" id="move-chosen" class="action" onmousedown={keepFocus} onclick={askMove}>Move</button>
+				{/if}
+				{#if deletable && canRenameChosen}
+					<button type="button" id="rename-chosen" class="action" onmousedown={keepFocus} onclick={askRename}>Rename</button>
 				{/if}
 				{#if deletable && canDeleteChosen}
 					<button type="button" id="delete-chosen" class="action" onmousedown={keepFocus} onclick={askChosen}>Delete</button>
@@ -1435,6 +1501,12 @@
 	<IndexLine bind:this={indexLine} bind:present={indexLineShown} shown={zoomShown} />
 	{#if indexing}
 		<IndexQuestion {...indexing} oncancel={() => (indexing = undefined)} onstart={startIndex} />
+	{/if}
+	{#if moving}
+		<MoveQuestion what={moving.what} folders={moving.folders} photos={moving.photos} videos={moving.video} oncancel={() => (moving = undefined)} onstart={followMove} />
+	{/if}
+	{#if renaming}
+		<RenameQuestion folder={renaming} videos={renaming.video} oncancel={() => (renaming = undefined)} onstart={followMove} />
 	{/if}
 	{#if asking}
 		<DeleteQuestion title={asking.title} plan={asking.plan} problem={asking.problem} word={wordFor(asking.video)} oncancel={() => (asking = undefined)} ondelete={deletePlanned} />
@@ -1531,6 +1603,13 @@
 		gap: 0.6rem;
 		padding: 0 0.6rem;
 		white-space: nowrap;
+	}
+	/* All buttons have to fit in the row of a phone */
+	@media (max-width: 460px) {
+		.chosen .word {
+			position: absolute;
+			clip-path: inset(50%);
+		}
 	}
 	@media (min-width: 641px) {
 		header {
@@ -1808,6 +1887,7 @@
 		left: 0;
 		display: flex;
 		align-items: center;
+		max-width: 100%;
 		padding: 0 0.6rem;
 		font-size: 0.85rem;
 		opacity: 0.8;
@@ -1912,6 +1992,9 @@
 	}
 	/* A selection gets its own line, as wide as the screen. */
 	@media (max-width: 640px) {
+		.way {
+			flex-basis: 3rem; /* so that there is never room beside it */
+		}
 		.chosen {
 			flex: 0 0 calc(100% + var(--buttons) + 2.4rem);
 			order: 1;
@@ -1936,6 +2019,14 @@
 		}
 		#gallery-size {
 			width: 9.6rem;
+		}
+	}
+	@media (max-width: 374px) {
+		.chosen {
+			gap: 0.2rem;
+		}
+		.chosen .action {
+			padding-inline: 0.42rem;
 		}
 	}
 </style>

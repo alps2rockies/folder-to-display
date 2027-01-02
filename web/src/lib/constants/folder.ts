@@ -3,7 +3,7 @@ import type { ClientSettingsDto } from '$lib/immichFrameApi';
 import type { View } from '$lib/components/wall-page/wall-images';
 import { LARGEST_IN_SHEET, MAX_SIZE, MIN_SIZE, wallFrame, WHOLE_BLOCK, type Places } from './wall';
 
-const OPENING_SIZE = 60; // the smallest pictures that it opens with. In a larger folder, they don't all fit then.
+const OPENING_SIZE = 60; // the smallest pictures that it opens with at first. In a larger folder, they don't all fit then.
 const MARGIN = { top: 68, bottom: 76, side: 12 }; // in pixels, for the buttons and the slider
 
 /** The size of the pictures, and which place is in the middle */
@@ -62,9 +62,9 @@ export class FolderGrid implements Places {
 		column >= 0 && row >= 0 && column < this.end.columns && row * this.end.columns + column < this.ids.length;
 
 	/** With this photo in the middle, as far as the edges let it */
-	open(view: View, settings: ClientSettingsDto, id: string) {
+	open(view: View, settings: ClientSettingsDto, id: string, wanted = OPENING_SIZE) {
 		const { column, row } = this.placeOf(id);
-		Object.assign(view, { x: column + 0.5, y: row + 0.5, size: this.limit(OPENING_SIZE) });
+		Object.assign(view, { x: column + 0.5, y: row + 0.5, size: this.limit(wanted) });
 		this.keepIn(view, settings);
 	}
 

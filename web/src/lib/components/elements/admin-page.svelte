@@ -75,7 +75,7 @@
 
 <!-- A key only comes here when the focus has left the admin page -->
 <div class="admin fixed inset-0 bg-frame-secondary">
-	<iframe bind:this={frame} id="admin-page" title="Admin page" src="/admin#this-screen" class:hidden={problem} class="block h-full w-full border-0" onload={onLoad}></iframe>
+	<iframe bind:this={frame} id="admin-page" title="Admin page" src="/admin" class:hidden={problem} class="block h-full w-full border-0" onload={onLoad}></iframe>
 	{#if problem}
 		<div class="flex h-full flex-col items-center justify-center gap-4 p-4 text-center text-frame-primary">
 			<p role="alert">The admin page can't be loaded.</p>

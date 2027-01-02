@@ -2,7 +2,7 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY server.py video.py admin.html config.json LICENSE.txt ./
+COPY server.py video.py admin.html config.json icons.json.gz LICENSE.txt ./
 COPY web/build ./web/build
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod 755 /entrypoint.sh && chmod -R a+rX /app

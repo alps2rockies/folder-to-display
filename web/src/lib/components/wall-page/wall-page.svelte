@@ -172,16 +172,11 @@
 		});
 	});
 
-	async function save() {
+	// Each browser has its own
+	function save() {
 		window.clearTimeout(saveTimer);
-		const size = Math.round($wallSize);
-		try {
-			const config = await api.saveDeviceSettings({ wallSize: size });
-			configured = size;
-			configStore.ps(config);
-		} catch (err) {
-			console.warn('Could not save the size:', err);
-		}
+		configured = Math.round($wallSize);
+		configStore.zoom({ wallSize: configured });
 		saveTimer = undefined;
 	}
 

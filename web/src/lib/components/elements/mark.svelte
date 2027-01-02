@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { favoriteType, favoriteTypes } from '$lib/constants/favorites';
+	import { favoriteType } from '$lib/constants/favorites';
 	import { configStore } from '$lib/stores/config.store';
 	import Icon from './icon.svelte';
 
@@ -23,15 +23,15 @@
 		symbol: i % 3 === 0,
 		color: i % 2
 	}));
-	const type = $derived(favoriteType(mark));
-	const first = $derived(favoriteTypes($configStore.favoriteTypes)[0]); // which a click makes of a photo without one
+	const type = $derived(favoriteType(mark, $configStore));
+	const first = $derived(favoriteType($configStore.favoriteTop?.[0], $configStore)); // which a click makes of a photo without one
 </script>
 
 {#if type && given}
-	{#key type}
+	{#key type.id}
 	<span class="given" class:large class:arrived style="font-size: {size}; --color: {type.colors[0]}">
 		<span class="swell" data-symbol>
-			<Icon path={type.outline ?? type.icon} outlined={!type.outline} ariaHidden />
+			<Icon path={type.outline || type.icon} outlined={!type.outline} ariaHidden />
 			<span class="fill"><Icon path={type.icon} ariaHidden /></span>
 			<span class="fill colored"><Icon path={type.icon} ariaHidden /></span>
 		</span>
@@ -46,8 +46,8 @@
 	{/key}
 {:else if type}
 	<Icon path={type.icon} {size} ariaHidden />
-{:else}
-	<Icon path={first.outline ?? first.icon} outlined={!first.outline} {size} ariaHidden />
+{:else if first}
+	<Icon path={first.outline || first.icon} outlined={!first.outline} {size} ariaHidden />
 {/if}
 
 <style>

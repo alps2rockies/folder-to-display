@@ -57,7 +57,6 @@
 	// Longest edge of the copies the server makes for grids. The last one is its Max image size.
 	const COPY_SIZES = [400, 800, Infinity];
 	const RESIZE_WAIT_MS = 250;
-	const REPORT_MS = 60000;
 	const LOAD_MS = 200; // after the last change of the size, photos are loaded for it
 	const KEEP_MS = 1500; // and those that have left the screen are kept, in case they come back
 	const GLIDE_MS = 75; // how quickly the grid follows a new size
@@ -570,29 +569,12 @@
 		fillEmptyCells(0);
 		if (!tiles.length) failed = true;
 		loading = false;
-		report();
 		sharpen();
 		await fill();
 		if (stopped || before !== version) return;
 		filled = true;
 		$slideshowShown = true;
 		schedule();
-	}
-
-	// The admin page shows how many photos fit on this screen
-	function report() {
-		if (stopped || !tiles.length) return;
-		const { gridSize, gridShape, gridWideCells } = settings;
-		api
-			.reportScreen({
-				width: window.innerWidth,
-				height: window.innerHeight,
-				photos: tiles.length,
-				gridSize,
-				gridShape,
-				gridWideCells
-			})
-			.catch((err) => console.warn(err));
 	}
 
 	// Fits the grid to the window and the settings. Photos stay beside each other, around the one at the mouse
@@ -865,8 +847,6 @@
 			if (failed && !$adminOpen) window.location.reload();
 		}, 30000);
 
-		const reporting = window.setInterval(report, REPORT_MS);
-
 		start();
 
 		return () => {
@@ -878,7 +858,6 @@
 			cancelAnimationFrame(frame);
 			window.clearTimeout(cursorTimer);
 			window.clearInterval(retry);
-			window.clearInterval(reporting);
 			for (const photo of [...[...tiles, ...outside].map((tile) => tile.photo), ...ready]) {
 				URL.revokeObjectURL(photo.url);
 			}

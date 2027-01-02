@@ -11,6 +11,7 @@ export const openingShown = writable(false);
 
 const LEFT_MS = 1000; // after the mouse has left the buttons, so that it can slip off them
 const STILL_MS = 10000; // the longest wait for a mouse that just lies there
+const TAPPED_MS = 3000; // after a tap on the shield, to choose a mode or tap it again
 
 let held = false; // nothing opens by itself while the mouse is on the buttons
 let slideshowChosen = false;
@@ -24,12 +25,12 @@ function release() {
 	waiting = [];
 }
 
-/** At each movement of the mouse on the buttons */
-export function holdOpening() {
+/** At each movement of the mouse on the buttons, and when the shield is pressed */
+export function holdOpening(tapped = false) {
 	if (!get(opening) || slideshowChosen) return;
 	held = true;
 	window.clearTimeout(releaseTimer);
-	releaseTimer = window.setTimeout(release, STILL_MS);
+	releaseTimer = window.setTimeout(release, tapped ? TAPPED_MS : STILL_MS);
 }
 
 /** Once it has left them */
@@ -62,6 +63,20 @@ export function openView(view: Mode = 'slideshow') {
 			const mode = get(opening);
 			if (mode && mode !== 'slideshow') openMode(mode);
 		});
+}
+
+let videosGone = false;
+
+/** The shield can take the videos away, and bring them back. The slideshow opens instead of them. */
+export function checkOpening(hasVideos: boolean) {
+	const mode = get(opening);
+	if (!hasVideos && mode === 'videos') {
+		videosGone = true;
+		opening.set('slideshow');
+	} else if (hasVideos && videosGone) {
+		videosGone = false;
+		if (mode === 'slideshow' && !slideshowChosen) opening.set('videos');
+	}
 }
 
 /** Goes directly to one of them. The slideshow starts as soon as its first photos are there. */

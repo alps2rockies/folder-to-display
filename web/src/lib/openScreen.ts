@@ -1,4 +1,4 @@
-import * as api from '$lib/immichFrameApi';
+import * as api from '$lib/index';
 import { configStore } from '$lib/stores/config.store';
 import { authSecretStore, clientIdentifierStore } from '$lib/stores/persist.store';
 import { openView } from '$lib/opening';
@@ -14,6 +14,7 @@ export const openScreen = async (url: URL) => {
 
 	const authSecret = url.searchParams.get('authsecret');
 	if (authSecret) authSecretStore.set(authSecret);
+	api.setBearer(); // the names of the categories need the token
 
 	const configRequest = await api.getConfig({ clientIdentifier: get(clientIdentifierStore) });
 

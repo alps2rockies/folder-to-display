@@ -33,8 +33,8 @@
 	</button>
 {/snippet}
 
-<div id="mark-menu" role="group" aria-label="Types of favorites" class:alone class="bg-frame-panel text-frame-panel-text">
-	<div class="types">
+<div id="mark-menu" role="group" aria-label="Categories" class:alone class="bg-frame-panel text-frame-panel-text">
+	<div class="types" class:many={types.length > 7} class:some={types.length > 2}>
 	{#each types as { id, name, icon, colors } (id)}{@render row(id, name, icon, colors[0])}{/each}
 	{@render row('', 'None', mdiClose, NO_TYPE)}
 	{#if onhold}<p>Hold one for the whole folder</p>{/if}
@@ -81,6 +81,22 @@
 		min-height: 2.75rem;
 		overflow-y: auto;
 		overscroll-behavior: contain;
+	}
+	.types p {
+		grid-column: 1 / -1;
+	}
+	/* Side by side where the list would be too high. It can't scroll while it is held. */
+	@media (max-height: 45rem) {
+		.types.many {
+			display: grid;
+			grid-template-columns: repeat(2, auto);
+		}
+	}
+	@media (max-height: 30rem) and (min-width: 34rem) {
+		.types.some {
+			display: grid;
+			grid-template-columns: repeat(3, auto);
+		}
 	}
 	/* Letting go in the gap does nothing */
 	.deletes {

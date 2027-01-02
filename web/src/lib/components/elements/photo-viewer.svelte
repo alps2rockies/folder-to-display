@@ -11,7 +11,7 @@
 	import MarkFlight, { FLIGHT_MS } from './mark-flight.svelte';
 	import TrashCanIcon from './trash-can.svelte';
 	import DeleteQuestion from '$lib/components/gallery-page/delete-question.svelte';
-	import { HOLD_FOR_TYPES, markLabel, nextMark, typeOfKey, type FavoriteType } from '$lib/constants/favorites';
+	import { HOLD_FOR_TYPES, markLabel, nextMark } from '$lib/constants/favorites';
 	import PlayMenu from './play-menu.svelte';
 	import Icon from './icon.svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -23,6 +23,7 @@
 	import { playPhotos } from '$lib/constants/icons';
 	import { NEXT_TAP_DISTANCE, NEXT_TAP_MS, TWO_FINGERS_MOVE, TWO_FINGERS_MS } from '$lib/constants/taps';
 	import { FolderGrid, pictureAt, type FolderPlace } from '$lib/constants/folder';
+	import { zoomLevel } from '$lib/stores/zoomLevels';
 	import type { View } from '$lib/components/wall-page/wall-images';
 	import { isNear, isNearTop } from '$lib/constants/near';
 	import { pickPlay, PLAY_MS, playDelays, playedMove, playFrames, playTransitions, wander, WHOLE, type PlayKind } from '$lib/constants/play';
@@ -163,13 +164,7 @@
 
 	let mark: string | undefined = $state(); // the type of favorite that it is or empty for none, once it is known
 
-	const changeMark = () => setMark((before) => nextMark(before, $configStore.favoriteTypes));
-
-	/** For a key: it gives the photo this type, or takes it away again */
-	function toggleMark({ id, name }: FavoriteType) {
-		if (!$configStore.favoriteTypes?.includes(id)) return say(`${name} isn't in use. Turn it on at the admin page.`);
-		setMark((before) => (before === id ? '' : id));
-	}
+	const changeMark = () => setMark((before) => nextMark(before, $configStore));
 
 	async function setMark(choose: (before: string) => string) {
 		const photo = $viewedPhoto;
@@ -189,7 +184,7 @@
 		}
 	}
 
-	// It shows for a moment when a key has changed it, and is in its color after it was given
+	// It shows for a moment when it has changed, and is in its color after it was given
 	let flash: 'on' | 'off' | undefined = $state();
 	let flashTimer: number | undefined;
 	// Before that, it forms in the middle of the screen and flies into its button, which shows the old one until then
@@ -945,7 +940,7 @@
 			const start: View = { x: 0, y: 0, size: 1, width, height, density };
 			const grid = new FolderGrid(ids, settings, start);
 			if ($chosenAt) grid.reopen(start, settings, photo.id, $chosenAt);
-			else grid.open(start, settings, photo.id);
+			else grid.open(start, settings, photo.id, zoomLevel('folderView'));
 			const { column, row } = grid.placeOf(photo.id);
 			growFrom = pictureAt(start, { ...settings, keepTop: false }, column, row, photo.ratio);
 			if (zoom > 1) glideTo(1, { x: width / 2, y: height / 2 });
@@ -1798,9 +1793,6 @@
 		else if (event.key === 'ArrowLeft') go('previous');
 		else if (event.key === 'Delete') {
 			if (!event.repeat) deleteKey();
-		} else if (typeOfKey(event.key) && !event.ctrlKey && !event.altKey && !event.metaKey) {
-			if ((event.target as Element | null)?.closest?.('input, select')) return;
-			if (!event.repeat) toggleMark(typeOfKey(event.key)!);
 		} else if (event.key.toLowerCase() === 'i' && !event.ctrlKey && !event.altKey && !event.metaKey) {
 			if ((event.target as Element | null)?.closest?.('input, select')) return;
 			if (!event.repeat) toggleName();
@@ -2040,7 +2032,7 @@
 					<div class="size-11"></div>
 				{:else}
 					<div class:invisible={!heartShown}>
-						{@render round('favorite-photo', markLabel(mark, $configStore.favoriteTypes), '', changeMark, flight ? flight.before : mark, flash === 'on' && !flight, false, { opens: true, onhold: () => chooseMark(), of: $viewedPhoto.id })}
+						{@render round('favorite-photo', markLabel(mark, $configStore), '', changeMark, flight ? flight.before : mark, flash === 'on' && !flight, false, { opens: true, onhold: () => chooseMark(), of: $viewedPhoto.id })}
 					</div>
 				{/if}
 				{#if canDelete}

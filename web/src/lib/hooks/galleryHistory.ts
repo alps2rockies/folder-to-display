@@ -69,7 +69,7 @@ export async function openAdminPage() {
 	if (get(adminOpen)) return;
 	const { folder, start, trail, photo } = galleryState();
 	adminOpen.set(true);
-	return push({ folder, start, trail, photo, admin: true }, '/admin#this-screen');
+	return push({ folder, start, trail, photo, admin: true }, '/admin');
 }
 
 export const stepForward = () => inTurn(() => travel(1));
