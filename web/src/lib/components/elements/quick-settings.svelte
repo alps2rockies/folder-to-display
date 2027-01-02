@@ -541,7 +541,7 @@
 		if (event.button === WHEEL_BUTTON && wheelHeld) return event.preventDefault(); // or the browser would start to scroll
 		if (event.button !== 0 || byTouch) return;
 		if (offPress) return event.preventDefault(); // or Shift would select text
-		if (event.detail === 1) onSplash = !!document.getElementById('logo') && !(event.target as Element).closest('#opening-modes');
+		if (event.detail === 1) onSplash = !!document.getElementById('logo') && !(event.target as Element).closest('[data-opening]');
 		if (event.detail !== 2 || !onSplash || !shieldReady()) return;
 		onSplash = false;
 		if ((event.target as Element).closest('[data-quick-settings], input')) return;

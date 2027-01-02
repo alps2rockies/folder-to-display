@@ -261,6 +261,7 @@ this order. The one of the current mode is filled. The videos only have one if t
 
 - **Phones and small windows** have a single button, which shows the current mode. Tap it for the next one, and quickly several times to skip some. Hold it for a list of all modes.
 - **While the opening picture shows,** the same buttons are at the top, on every screen. The filled one opens by itself, which **Open the app in** on the admin page sets. Press another one to go there directly.
+- **The shield below them** turns [the shield](#the-shield) on or off with one click, for that screen. It is red while it is off. The opening picture stays until you have left the buttons, or for 3 seconds after a tap. Without a Default photo source, it isn't there.
   Nothing opens while the mouse is on these buttons. It goes on 1 second after the mouse has left them, or after 10 seconds without movement.
 
 ### Slideshow
@@ -345,7 +346,7 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 | **Turn it off** | Hold the button of the mouse wheel for 3 seconds, or Ctrl, Shift and the left button | Hold two fingers still for 3 seconds |
 
 - The first two taps with two fingers also do what they always do, such as closing a large photo or going up a folder. Turning on the shield goes back to the top folder anyway. In the grid and on the wall, they open nothing. With one finger, the first tap opens a photo there, and the third one closes it.
-- The button in the filter menu does both. A double click on the opening picture turns it on, and so does the address `/shield`.
+- The button in the filter menu does both, and so does the one on the opening picture. A double click on the opening picture turns it on, and so does the address `/shield`.
 - In the slideshow and on the Picture Wall, holding the right button opens a list instead. Letting go without moving the mouse closes it. A single right click does nothing there, or closes an open photo or video, and then a second one turns on the shield.
 - The presses must come within half a second of each other. A shield flashes when it turns on, and a ring fills while you turn it off.
 - With only one photo source, counting those that are turned off, there is no shield. While none is marked as Default, right click and the back button work as usual in the browser.
