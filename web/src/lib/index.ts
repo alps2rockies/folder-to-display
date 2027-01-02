@@ -321,14 +321,16 @@ export const planDelete = async (folders: string[], photos: string[], videos = f
 // Work on many files, which goes on in the server
 export interface Job {
 	id: string;
-	kind: 'delete' | 'undelete' | 'index' | 'duplicates';
+	kind: 'delete' | 'undelete' | 'index' | 'duplicates' | 'move' | 'rename' | 'unmove';
 	total: number;
 	done: number;
 	failed: number;
 	reason: string; // why the last one failed
 	running: boolean;
-	item: string; // its id in the list of deleted media
+	item: string; // its id in the list of deleted media, or the one to undo moving
 	photos: string[]; // their ids, at the end
+	arrived?: string[]; // the new ids of those that were moved
+	label?: string; // where they were moved to, or the new name of the folder
 	videos: boolean; // it is about videos
 	size: number; // of all files, in bytes
 	copied: number; // so far
@@ -345,6 +347,40 @@ export const getJob = async (kind = 'files'): Promise<Job> =>
 /** Makes the resized copies of all photos in these folders and further inside, and of these photos */
 export const startIndex = async (folders: string[], photos: string[], large: boolean): Promise<Job> =>
 	(await checkedAdminRequest('index', { folders, photos, large })).json();
+
+// The folders that something can be moved to
+export interface MovePlaces {
+	source: string;
+	inside: string; // the path of the folder that they are in, empty for the source itself
+	from: string[]; // the folders that what is moved is in now. Two are enough to know that there are several.
+	folders: { path: string; name: string }[];
+	total: number; // which can be more than are listed
+}
+
+/** The folders in this one, or with a search all folders of the source that have this in their name */
+export const getMovePlaces = async (folders: string[], photos: string[], inside: string, search: string, videos = false): Promise<MovePlaces> =>
+	(await checkedAdminRequest('move/folders', { folders, photos, inside, search, ...kindOf(videos) })).json();
+
+export interface MovePlan {
+	id: string;
+	photos: number;
+	hidden: number; // how many of these the filter hides
+	others: number; // files that belong to single photos
+	merged: string[]; // names of folders that are already there
+	to: string; // with the source
+}
+
+/** What would be moved to this folder, or to a new one in it */
+export const planMove = async (folders: string[], photos: string[], to: string, name: string, videos = false): Promise<MovePlan> =>
+	(await checkedAdminRequest('move/plan', { folders, photos, to, new: name, page: pageOpen(), ...kindOf(videos) })).json();
+
+export const startMove = async (plan: string, videos = false): Promise<Job> =>
+	(await checkedAdminRequest('move/start', { plan, ...kindOf(videos) })).json();
+
+export const renameFolder = async (folder: string, name: string, videos = false): Promise<Job> =>
+	(await checkedAdminRequest('move/rename', { folders: [folder], photos: [], name, ...kindOf(videos) })).json();
+
+export const undoMove = async (id: string): Promise<Job> => (await checkedAdminRequest('move/undo', { id })).json();
 
 export const stopJob = (id: string) => checkedAdminRequest('job/stop', { id });
 

@@ -26,6 +26,7 @@
 
 	const UNDO_MS = 2000; // on a large photo
 	const UNDO_GALLERY_MS = 3000;
+	const UNDO_MOVE_MS = 15000; // the server can still do it until folders that are empty now are removed
 	const PROGRESS_MS = 500;
 	const ERROR_MS = 6000;
 	const COUNT_MS = 5000; // the number is asked for at most this often
@@ -34,7 +35,7 @@
 	const FADE_MS = 2250; // the same as in the style below
 
 	// The line with Undo
-	let last: { item: string; photo: string; inGallery?: boolean } | undefined; // the photo that was just deleted
+	let last: { item: string; photo: string; inGallery?: boolean; moved?: boolean } | undefined; // the photo that was just deleted, or what was moved
 	let line: 'undo' | 'error' | 'job' | undefined = $state();
 	let undoText = $state('');
 	let undoMs = UNDO_MS;
@@ -389,6 +390,13 @@
 				forgetWaiting();
 			}
 		}
+		if (now.arrived) {
+			// With their new ids, they are like other photos
+			const arrived = new Set(now.id === started.id ? now.arrived : []);
+			$videosLeaving = new Set([...$videosLeaving].filter((id) => !arrived.has(id)));
+			$removedPhotos = new Set([...$removedPhotos, ...ids].filter((id) => !arrived.has(id)));
+			return now;
+		}
 		$removedPhotos =
 			now.kind === 'delete'
 				? new Set([...$removedPhotos, ...ids])
@@ -398,7 +406,7 @@
 	}
 
 	const failures = ({ failed, reason, kind, videos }: api.Job) =>
-		failed ? ` ${files(failed, videos)} ${kind === 'delete' ? 'stayed in place' : 'could not be put back'}. ${reason}.`.replace('..', '.') : '';
+		failed ? ` ${files(failed, videos)} ${kind === 'undelete' ? 'could not be put back' : 'stayed in place'}. ${reason}.`.replace('..', '.') : '';
 
 	$effect(() => {
 		const why = $deleteProblem;
@@ -419,6 +427,18 @@
 		$deletingMany = undefined;
 		try {
 			const ended = await follow(started);
+			if (ended.arrived) {
+				if (!ended.done) {
+					error = ended.reason || 'Stopped. Nothing was moved.';
+					return showLine('error', ERROR_MS);
+				}
+				const stopped = !ended.failed && ended.done < ended.total ? ' Stopped before the end.' : '';
+				last = { item: ended.item, photo: '', moved: true };
+				undoText = `${ended.kind === 'rename' ? 'Renamed' : 'Moved'} to ${ended.label?.replaceAll('/', ' / ')}.${failures(ended) || stopped}`;
+				if (!ended.failed && ended.reason) undoText += ` ${ended.reason}.`;
+				undoMs = UNDO_MOVE_MS;
+				return showLine('undo', undoMs);
+			}
 			if (!ended.done) {
 				error = ended.reason || (ended.videos ? 'Stopped. No video was deleted.' : 'Nothing was deleted.');
 				return showLine('error', ERROR_MS);
@@ -491,13 +511,19 @@
 		return photo;
 	}
 
+	async function moveBack(item: string) {
+		const ended = await follow(await api.undoMove(item));
+		if (ended.failed || ended.done < ended.total) throw new Error(`${files(ended.done, ended.videos)} moved back.${failures(ended)}`);
+		return '';
+	}
+
 	async function undo() {
 		if (!last || working) return;
-		const { item, inGallery } = last;
+		const { item, inGallery, moved } = last;
 		working = true;
 		window.clearTimeout(lineTimer);
 		try {
-			const photo = await putBack(item);
+			const photo = await (moved ? moveBack(item) : putBack(item));
 			if (last.item === item) hideLine();
 			if (photo && !inGallery) onundo(photo);
 		} catch (err) {
@@ -734,7 +760,7 @@
 				<button type="button" class="undo" disabled={working} onmousedown={keepFocus} onclick={undo}>Undo</button>
 			{:else if line === 'job' && job}
 				<span class="py-2">
-					{job.kind === 'delete' ? 'Deleting' : 'Putting back'}: {progress(job)}
+					{{ delete: 'Deleting', move: 'Moving', rename: 'Renaming', unmove: 'Moving back' }[job.kind as string] ?? 'Putting back'}: {progress(job)}
 				</span>
 				<button
 					type="button"

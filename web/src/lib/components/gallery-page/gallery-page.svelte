@@ -25,6 +25,8 @@
 	import DeleteQuestion from './delete-question.svelte';
 	import IndexLine from './index-line.svelte';
 	import IndexQuestion from './index-question.svelte';
+	import MoveQuestion from './move-question.svelte';
+	import RenameQuestion from './rename-question.svelte';
 	import { galleryLayout, sizeForTile, sizeSteps, stepOf, tilesBetween } from '$lib/constants/gallery';
 	import { ONE_BUTTON } from '$lib/constants/modeButtons';
 	import { modes } from '$lib/modes';
@@ -540,7 +542,7 @@
 	function clearChosen() {
 		chosen = new Set();
 		marking = false;
-		asking = indexing = undefined;
+		asking = indexing = moving = renaming = undefined;
 	}
 
 	let lastChosen = '';
@@ -622,11 +624,10 @@
 
 	async function ask(folders: { id: string; name: string }[], photos: string[], video = false) {
 		if (asking) return;
-		const count = (number: number, name: string) => (number ? [`${number.toLocaleString()} ${name}${number > 1 ? 's' : ''}`] : []);
 		const title =
 			folders.length === 1 && !photos.length
 				? `Delete the folder “${folders[0].name}”?`
-				: `Delete ${[...count(folders.length, 'folder'), ...count(photos.length, wordFor(video))].join(' and ')}?`;
+				: `Delete ${[...countText(folders.length, 'folder'), ...countText(photos.length, wordFor(video))].join(' and ')}?`;
 		const ids = [...folders.map((x) => x.id), ...photos];
 		const question = (asking = { title, ids, video });
 		try {
@@ -639,6 +640,35 @@
 
 	const askChosen = () =>
 		ask(chosenItems.folders, chosenItems.photos.map((x) => x.id), chosenVideos > 0);
+
+	const countText = (number: number, name: string) => (number ? [`${number.toLocaleString()} ${name}${number > 1 ? 's' : ''}`] : []);
+
+	// Moving to another folder of the same source, and renaming a folder. The line at the bottom then shows how far it is.
+	let moving: { what: string; folders: string[]; photos: string[]; video: boolean } | undefined = $state.raw();
+	let renaming: { id: string; name: string; video: boolean } | undefined = $state.raw();
+	// Whole sources stay where they are, and the server moves photos and videos separately
+	const canMoveChosen = $derived((!chosenVideos || chosenVideos === chosenCount) && !chosenItems.folders.some((x) => x.whole));
+	const canRenameChosen = $derived(chosenCount === 1 && chosenItems.folders.length === 1 && !chosenItems.folders[0].whole);
+
+	function askMove() {
+		const { folders, photos } = chosenItems;
+		const video = chosenVideos > 0;
+		const what =
+			folders.length === 1 && !photos.length
+				? `the folder “${folders[0].name}”`
+				: [...countText(folders.length, 'folder'), ...countText(photos.length, wordFor(video))].join(' and ');
+		moving = { what, folders: folders.map((x) => bare(x.id)), photos: photos.map((x) => x.id), video };
+	}
+
+	function askRename() {
+		const [{ id, name, video }] = chosenItems.folders;
+		renaming = { id: bare(id), name, video: !!video };
+	}
+
+	function followMove(job: api.Job) {
+		$deletingMany = job;
+		clearChosen();
+	}
 
 	async function deletePlanned(plan: string) {
 		const question = asking;
@@ -743,7 +773,7 @@
 	let zoomVisible = $state(true); // and the line about indexing
 	let pointerOn = ''; // the bar that the mouse is on
 	let mouseAt = '';
-	const held = $derived(chosen.size > 0 || !!asking || !!indexing);
+	const held = $derived(chosen.size > 0 || !!asking || !!indexing || !!moving || !!renaming);
 	// Without enough tiles to reach the bottom of the window, nothing is gained by hiding the bar
 	const full = $derived(layout.height - below > height);
 	const topShown = $derived($galleryBars || held);
@@ -1047,7 +1077,7 @@
 
 	function onKey(event: KeyboardEvent) {
 		showBars();
-		if (viewing || asking || $folderQuestionOpen || $markChoice || indexing || event.defaultPrevented || inMenu(event)) return;
+		if (viewing || asking || $folderQuestionOpen || $markChoice || indexing || moving || renaming || event.defaultPrevented || inMenu(event)) return;
 		if (event.key.startsWith('Arrow')) return event.stopPropagation(); // they scroll, and aren't for the slideshow
 		if (event.ctrlKey || event.altKey || event.metaKey) return;
 		if (event.key === ' ') {
@@ -1069,7 +1099,7 @@
 	}
 
 	$effect(() =>
-		galleryAtTop.set(loaded && !chosen.size && !asking && !$folderQuestionOpen && !$markChoice && !indexing && !$viewedVideo && folder.path.length < 2)
+		galleryAtTop.set(loaded && !chosen.size && !asking && !$folderQuestionOpen && !$markChoice && !indexing && !moving && !renaming && !$viewedVideo && folder.path.length < 2)
 	);
 
 	// Sources, deleted files and the sign-in can have changed on the admin page
@@ -1385,7 +1415,7 @@
 		</div>
 		{#if chosen.size}
 			<div class="chosen" data-bar>
-				<span role="status">{chosen.size.toLocaleString()} selected</span>
+				<span role="status">{chosen.size.toLocaleString()}<span class="word"> selected</span></span>
 				<div class="relative">
 					<button
 						type="button"
@@ -1403,6 +1433,12 @@
 				</div>
 				{#if signedIn && chosenVideos < chosenCount}
 					<button type="button" id="index-chosen" class="action" onmousedown={keepFocus} onclick={askIndex}>Index</button>
+				{/if}
+				{#if deletable && canMoveChosen}
+					<button type="button" id="move-chosen" class="action" onmousedown={keepFocus} onclick={askMove}>Move</button>
+				{/if}
+				{#if deletable && canRenameChosen}
+					<button type="button" id="rename-chosen" class="action" onmousedown={keepFocus} onclick={askRename}>Rename</button>
 				{/if}
 				{#if deletable && canDeleteChosen}
 					<button type="button" id="delete-chosen" class="action" onmousedown={keepFocus} onclick={askChosen}>Delete</button>
@@ -1447,6 +1483,12 @@
 	<IndexLine bind:this={indexLine} bind:present={indexLineShown} shown={zoomShown} />
 	{#if indexing}
 		<IndexQuestion {...indexing} oncancel={() => (indexing = undefined)} onstart={startIndex} />
+	{/if}
+	{#if moving}
+		<MoveQuestion what={moving.what} folders={moving.folders} photos={moving.photos} videos={moving.video} oncancel={() => (moving = undefined)} onstart={followMove} />
+	{/if}
+	{#if renaming}
+		<RenameQuestion folder={renaming} videos={renaming.video} oncancel={() => (renaming = undefined)} onstart={followMove} />
 	{/if}
 	{#if asking}
 		<DeleteQuestion title={asking.title} plan={asking.plan} problem={asking.problem} word={wordFor(asking.video)} oncancel={() => (asking = undefined)} ondelete={deletePlanned} />
@@ -1543,6 +1585,13 @@
 		gap: 0.6rem;
 		padding: 0 0.6rem;
 		white-space: nowrap;
+	}
+	/* All buttons have to fit in the row of a phone */
+	@media (max-width: 460px) {
+		.chosen .word {
+			position: absolute;
+			clip-path: inset(50%);
+		}
 	}
 	@media (min-width: 641px) {
 		header {
@@ -1924,6 +1973,9 @@
 	}
 	/* A selection gets its own line, as wide as the screen. */
 	@media (max-width: 640px) {
+		.way {
+			flex-basis: 3rem; /* so that there is never room beside it */
+		}
 		.chosen {
 			flex: 0 0 calc(100% + var(--buttons) + 2.4rem);
 			order: 1;
@@ -1948,6 +2000,14 @@
 		}
 		#gallery-size {
 			width: 9.6rem;
+		}
+	}
+	@media (max-width: 374px) {
+		.chosen {
+			gap: 0.2rem;
+		}
+		.chosen .action {
+			padding-inline: 0.42rem;
 		}
 	}
 </style>

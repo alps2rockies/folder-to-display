@@ -1,0 +1,1 @@
+import{o,_ as t}from"../chunks/CID61rdb.js";import"../chunks/DWj1Kxiq.js";import"../chunks/BZJaeRHf.js";const n=({url:e})=>o(e),_=Object.freeze(Object.defineProperty({__proto__:null,load:n},Symbol.toStringTag,{value:"Module"}));function c(e){t(e,{})}export{c as component,_ as universal};

@@ -122,9 +122,7 @@ class Library:
                     log(f"Looking for {self.WORD}s in {name}")
                 found, inside = self.scan_source(name, folders[name])
                 with self.lock:
-                    for (source, key), path in self.moved.items():
-                        if source == name:
-                            self.put(found, inside, key, path, folders[name])
+                    self.put(found, inside, [(key, path) for (source, key), path in self.moved.items() if source == name], folders[name])
                     self.sources[name], self.folders_in[name] = found, inside
                     self.trees.pop(name, None)
                     self.select()
@@ -189,19 +187,24 @@ class Library:
         return found, folders
 
     @staticmethod
-    def put(found, folders, key, path, root):
-        """Adds a photo that was put back, or without a path removes one."""
-        old = found.pop(key, None)
-        if path:
-            found[key] = path
-        if not (old or path):
-            return
-        inside = os.path.dirname(path or old)[len(str(root)):].replace(os.sep, "/").strip("/")
-        ids = [k for k in folders.get(inside, ()) if k != key] + ([key] if path else [])
-        if ids:
-            folders[inside] = ids
-        else:
-            folders.pop(inside, None)
+    def put(found, folders, moves, root):
+        """Adds photos that were put back or moved here, and removes those without a path: [(id, path or None)]"""
+        def folder_of(path):
+            return os.path.dirname(path)[len(str(root)):].replace(os.sep, "/").strip("/")
+        changed = {}  # folder: (ids that aren't in its list anymore, ids that are new in it)
+        for key, path in dict(moves).items():
+            old = found.pop(key, None)
+            if old:
+                changed.setdefault(folder_of(old), (set(), []))[0].add(key)
+            if path:
+                found[key] = path
+                changed.setdefault(folder_of(path), (set(), []))[1].append(key)
+        for inside, (gone, new) in changed.items():
+            ids = [k for k in folders.get(inside, ()) if k not in gone] + new
+            if ids:
+                folders[inside] = ids
+            else:
+                folders.pop(inside, None)
 
     @property
     def off(self):
@@ -768,17 +771,16 @@ class Library:
 
     def note_moves(self, source, moves):
         with self.lock:
-            for key, path in moves:
-                if source in self.sources:
-                    self.put(self.sources[source], self.folders_in[source], key, path, self.roots[source])
-                self.moved[source, key] = path
+            if source in self.sources:
+                self.put(self.sources[source], self.folders_in[source], moves, self.roots[source])
+            self.moved.update(((source, key), path) for key, path in moves)
             self.trees.pop(source, None)
             self.select()
 
-    def plan_delete(self, folders, photos, default_only):
-        """What would be deleted with these folders and photos, by their ids. Nothing is changed yet.
+    def find_chosen(self, folders, photos, default_only, verb="delete", done="deleted"):
+        """The source of these folders and photos, by their ids, and [(path inside it, whether it is a folder)].
 
-        The folders are read from disk, so that files that the app doesn't show are known before.
+        ValueError if they are from several sources, or that source is read-only. The verb is for its text.
         """
         chosen = []  # (source, path inside it, whether it is a folder)
         with self.lock:
@@ -789,7 +791,7 @@ class Library:
                     raise ValueError("That folder isn't there anymore")
                 inside = self.trees[source].folders[key]
                 if not inside:
-                    raise ValueError("A whole photo source can't be deleted")
+                    raise ValueError(f"A whole photo source can't be {done}")
                 chosen.append((source, inside, True))
             for key in photos:
                 source = next((x for x in names if key in self.sources.get(x, ())), None)
@@ -797,13 +799,21 @@ class Library:
                     raise ValueError("A photo isn't there anymore. Open the folder again.")
                 chosen.append((source, os.path.relpath(self.sources[source][key], self.roots[source]), False))
         if len({source for source, *_ in chosen}) != 1:
-            raise ValueError("These are from more than one photo source. Delete those of each source separately.")
+            raise ValueError(f"These are from more than one photo source. {verb.capitalize()} those of each source separately.")
         source = chosen[0][0]
+        if os.statvfs(self.roots[source]).f_flag & os.ST_RDONLY:
+            raise ValueError(f"The source {source} is read-only. To {verb} photos in it, set its path to Read/Write in the container's settings.")
+        return source, [x[1:] for x in chosen]
+
+    def plan_delete(self, folders, photos, default_only):
+        """What would be deleted with these folders and photos, by their ids. Nothing is changed yet.
+
+        The folders are read from disk, so that files that the app doesn't show are known before.
+        """
+        source, chosen = self.find_chosen(folders, photos, default_only)
         root = str(self.roots[source])
-        if os.statvfs(root).f_flag & os.ST_RDONLY:
-            raise ValueError(f"The source {source} is read-only. To delete photos in it, set its path to Read/Write in the container's settings.")
         files, inner = {}, 0  # path inside the source: whether the app shows it
-        for _, inside, is_folder in chosen:
+        for inside, is_folder in chosen:
             if not is_folder:
                 files[inside] = True
                 continue
@@ -818,8 +828,8 @@ class Library:
                         files[os.path.join(at, name)] = visible and name not in links and self.is_photo(name)
         if not files:
             raise ValueError("There are no files in there anymore")
-        first = chosen[0][1]
-        plan = {"source": source, "folders": [x for _, x, is_folder in chosen if is_folder],
+        first = chosen[0][0]
+        plan = {"source": source, "folders": [x for x, is_folder in chosen if is_folder],
                 "label": os.path.basename(first) if len(chosen) == 1 else "", "inside": os.path.dirname(first),
                 "files": [(path, shown, version_of(os.path.join(root, path))) for path, shown in sorted(files.items())]}
         name = secrets.token_hex(8)
@@ -845,7 +855,7 @@ class Library:
             if self.jobs.get(slot, {}).get("running"):
                 raise ValueError("Other folders are still being indexed. Stop that first, or wait until it is done." if kind == "index" else
                                  "Duplicates are already being searched for" if kind == "duplicates" else
-                                 "Other files are still being deleted or put back. Try again when that is done.")
+                                 "Other files are still being deleted, moved or put back. Try again when that is done.")
             job = self.jobs[slot] = {"id": secrets.token_hex(8), "kind": kind, "total": total, "done": 0, "failed": 0, "reason": "",
                               "running": True, "stop": False, "item": "", "photos": [], "size": size, "copied": 0,
                               "videos": self.WORD == "video", **more}
@@ -1023,6 +1033,40 @@ class Library:
                     if os.path.isdir(folder) and os.path.realpath(folder) == folder:  # not if it became a link meanwhile
                         self.trash.tidy(folder, root)
                 self.trash.save()
+
+    def relocate(self, source, files, folders):
+        """Follows files and folders that were moved inside of a source: {old path inside it: new one} and [(old, new)].
+
+        Returns {old id: (new id, old path, new path)} of the photos, and why their marks could not be saved, or an empty text.
+        """
+        root, found = str(self.roots[source]), {}
+        with self.lock:
+            photos, inside_of = self.sources.get(source, {}), self.folders_in.get(source, {})
+            renamed = {}  # old path inside: new one
+            for old, new in files.items():
+                if self.photo_id(f"{source}/{old}") in photos:
+                    renamed[old] = new
+            for old, new in folders:
+                for inside, ids in inside_of.items():
+                    if inside == old or inside.startswith(old + "/"):
+                        for key in ids:
+                            path = photos[key][len(root):].replace(os.sep, "/").strip("/")
+                            renamed[path] = new + path[len(old):]
+            for old, new in renamed.items():
+                key = self.photo_id(f"{source}/{old}")
+                found[key] = (self.photo_id(f"{source}/{new}"), photos[key], os.path.join(root, new))
+        problem = ""
+        try:
+            self.favorites.relocate(source, files, folders)
+        except ValueError as error:
+            problem = str(error)
+        if self.dates:
+            self.dates.relocate({old: new for old, (new, *_) in found.items()})
+        # In this order, because a photo can get the name that another one just had
+        self.note_moves(source, [*((old, None) for old in found), *((new, path) for new, _, path in found.values())])
+        with self.lock:
+            self.neighbors.clear()
+        return found, problem
 
     def clear_deleted(self):
         """Empties only the list of deleted media. All files stay where they are."""
@@ -1273,6 +1317,7 @@ def version_of(path):
 
 
 LISTED = 50  # deleted media that can be put back on the screen
+MOVE_PATHS = tuple(f"/api/admin/move/{x}" for x in ("folders", "plan", "start", "rename", "undo"))
 LONGEST_PART = 5000  # of the list that they are in, in one answer
 NEARBY = 30  # photos on each side that a screen gets to go through
 TIDY_AFTER = 10  # seconds after a delete, when its undo is over
@@ -1361,6 +1406,36 @@ class Favorites:
             if name and len(types) > max(self.LIMIT, len(self.types)):
                 raise ValueError(f"There can be at most {self.LIMIT:,} favorites. Mark their folder instead.")
             self.save(new, types)
+
+    def relocate(self, source, files, folders):
+        """The marks go along when something was moved, see Library.relocate. What is at the new place has no other mark."""
+        above = tuple((old + "/", new + "/") for old, new in folders)
+        new_files, new_folders = set(files.values()), tuple(new for _, new in above)
+
+        def place(inside, is_folder):
+            if not is_folder and inside in files:
+                return files[inside]
+            path = inside + "/"
+            return next((new + inside[len(old):] if len(path) > len(old) else new[:-1] for old, new in above if path.startswith(old)), None)
+        with self.lock:
+            new, types, changed = {}, {}, False
+            for kind, prefix in self.KINDS.items():
+                moved, items = {}, {}
+                for key, address in getattr(self, kind).items():
+                    name, _, inside = address.partition("/")
+                    to = place(inside, kind == "folders") if name == source else None
+                    if to is not None:
+                        address = f"{source}/{to}"
+                        moved[Library.photo_id(prefix + address)] = address, self.types[key]
+                    elif name == source and (kind == "photos" and inside in new_files or (inside + "/").startswith(new_folders)):
+                        changed = True  # of something that was there before
+                    else:
+                        items[key], types[key] = address, self.types[key]
+                for key, (address, kind_of) in moved.items():
+                    items[key], types[key], changed = address, kind_of, True
+                new[kind] = items
+            if changed:
+                self.save(new, types)
 
     def clear(self, name):
         """Removes all marks of this type"""
@@ -2025,6 +2100,16 @@ class Cache:
                     (self.folder / name).unlink(missing_ok=True)
                     self.forget(name)
 
+    def rename(self, old, new):
+        """For a photo that was moved"""
+        with self.lock:
+            if old in self.items and new not in self.items:
+                try:
+                    (self.folder / old).replace(self.folder / new)
+                    self.items[new] = self.items.pop(old)
+                except OSError:
+                    pass  # then it is made again
+
     def clear(self):
         with self.lock:
             self.sync()
@@ -2180,6 +2265,17 @@ class Tiles:
     def remove(self, path, version):
         key = self.key(path, version)
         self.run(lambda db: [db.execute(f"DELETE FROM {table} WHERE key = ?", (key,)) for table in ("tiles", "smallest")])
+
+    def relocate(self, moves):
+        """For photos that were moved: [(old path, new path, version)]"""
+        keys = [(self.key(new, version), self.key(old, version)) for old, new, version in moves]
+
+        def action(db):
+            db.execute("BEGIN")
+            for table in ("tiles", "smallest"):
+                db.executemany(f"UPDATE OR REPLACE {table} SET key = ? WHERE key = ?", keys)
+            db.execute("COMMIT")
+        self.run(action)
 
     def clear(self):
         def action(db):
@@ -2376,6 +2472,20 @@ class Dates:
             db.execute("COMMIT")
         if rows:
             self.run(action)
+
+    def relocate(self, ids):
+        """For photos that were moved: {old id: new id}"""
+        with self.lock:
+            self.load([k for k in ids if k not in self.known])
+            dates = {new: self.known[old] for old, new in ids.items() if old in self.known}
+            for old in ids:
+                self.known.pop(old, None)
+                self.unsaved.pop(old, None)
+                self.wanted.pop(old, None)
+            for key, (date, version, _) in dates.items():
+                self.known[key] = (date, version, 0)
+                self.unsaved[key] = (date, version)
+            self.save()
 
     def get(self, ids, path_of, wait, read):
         """{id: date} of those that are known, and how many aren't. With `read`, these are read in the background, and it waits a moment for them."""
@@ -2647,6 +2757,37 @@ class Duplicates:
             raise ValueError("it has changed")
         return digest.digest()
 
+    def relocate(self, ids):
+        """For photos that were moved: {old id: new id}"""
+        with self.lock:
+            found = {digest: {ids.get(k, k): v for k, v in copies.items()} for digest, copies in self.found.items()}
+            kept = {digest: [ids.get(k, k) for k in copies] for digest, copies in self.kept.items()}
+            if kept != self.kept:
+                try:
+                    self.save_kept(kept)
+                except ValueError as error:
+                    print(error)
+            self.found = found
+        pairs = [(new, old) for old, new in ids.items()]
+
+        def action(db):
+            db.executemany("UPDATE OR REPLACE files SET id = ? WHERE id = ?", pairs)
+            if found:
+                db.execute("DELETE FROM found")
+                db.executemany("INSERT INTO found VALUES (?, ?, ?, ?)",
+                               ((digest, key, version, self.searched) for digest, x in found.items() for key, version in x.items()))
+        self.write(action)
+
+    def save_kept(self, kept):
+        """Needs the lock"""
+        try:
+            temp = self.kept_path.with_suffix(".tmp")
+            temp.write_text(json.dumps(kept))
+            temp.replace(self.kept_path)
+        except OSError as error:
+            raise ValueError(f"This can't be saved: {error.strerror}")
+        self.kept = kept
+
     def groups(self, library, default_only):
         """{digest: {id: (source, path, version)}} of the copies that are still there, in the sources that are on"""
         with library.lock:
@@ -2695,13 +2836,7 @@ class Duplicates:
         groups = self.groups(library, default_only)
         with self.lock:
             kept = {**self.kept, **{x: list(groups[x]) for x in chosen if x in groups}} if chosen is not None else {}
-            try:
-                temp = self.kept_path.with_suffix(".tmp")
-                temp.write_text(json.dumps(kept))
-                temp.replace(self.kept_path)
-            except OSError as error:
-                raise ValueError(f"This can't be saved: {error.strerror}")
-            self.kept = kept
+            self.save_kept(kept)
 
     def delete(self, library, chosen, default_only, ondeleted):
         """Deletes the chosen copies, {digest: ids}, in the background. At least one copy of each photo always stays.
@@ -2823,6 +2958,437 @@ class Duplicates:
                     pass  # gone, or not the same anymore
         raise ValueError("Some photos are the same file as the copy that stays, so they were not deleted" if same_file else
                          "The copy that should stay has changed or is gone for some photos, so they were not deleted")
+
+
+class Moves:
+    """Moves photos and folders to another folder of the same source, and renames folders.
+
+    Files are only ever renamed, and nothing is replaced. Their marks and resized copies go along. What was done can be
+    undone until the server starts again, but only for the last few.
+    """
+    KEPT = 3
+    LISTED = 500  # folders at once
+    TIDY_AFTER = 20  # seconds until emptied folders are removed, when the undo is over
+    ANSWER_AFTER = 0.7  # seconds that a screen waits for the end, because most are quick
+    COPIES_FOR = 2  # seconds at most to rename resized copies before the end. The others follow.
+    NOT_IN_NAMES = '\\/:*?"<>|'  # Windows can't show names with these on a share
+    OTHER_DISK = "That is on another disk or a mount of its own, so it can't be moved here"
+
+    def __init__(self, libraries, duplicates):
+        self.libraries, self.duplicates, self.trash = libraries, duplicates, libraries[0].trash
+        self.plans, self.done = OrderedDict(), OrderedDict()  # id: what a screen asked about, and what was done
+
+    @staticmethod
+    def keep(items, value, most):
+        name = secrets.token_hex(8)
+        items[name] = value
+        while len(items) > most:
+            items.popitem(last=False)
+        return name
+
+    @classmethod
+    def check_name(cls, name):
+        name = name.strip()
+        if not name:
+            raise ValueError("Enter a name for the folder")
+        if name.startswith((".", "@")):
+            raise ValueError("The app doesn't show folders that start with a dot or @")
+        if name.endswith(".") or any(x in cls.NOT_IN_NAMES or ord(x) < 32 for x in name):
+            raise ValueError(f"A name can't have any of these: {' '.join(cls.NOT_IN_NAMES)} or a dot at the end")
+        if len(os.fsencode(name)) > 255:
+            raise ValueError("That name is too long")
+        return name
+
+    @staticmethod
+    def check_folder(root, inside):
+        """The path of a folder in a source, or ValueError. It can't be behind a link, or one that the app doesn't show."""
+        parts = [x for x in inside.split("/") if x]
+        folder = os.path.join(root, *parts)
+        if any(x.startswith((".", "@")) or "\0" in x for x in parts) or os.path.realpath(folder) != folder or not os.path.isdir(folder):
+            raise ValueError("That folder isn't there anymore")
+        return folder
+
+    def find(self, library, folders, photos, default_only, verb="move", done="moved"):
+        """The source, its real path, and what was chosen. What is in a chosen folder goes with that."""
+        source, chosen = library.find_chosen(folders, photos, default_only, verb, done)
+        chosen = [(inside.replace(os.sep, "/"), is_folder) for inside, is_folder in chosen]
+        whole = {inside for inside, is_folder in chosen if is_folder}
+
+        def is_in_chosen(inside):
+            while inside := inside.rpartition("/")[0]:
+                if inside in whole:
+                    return True
+        return source, os.path.realpath(library.roots[source]), [x for x in chosen if not is_in_chosen(x[0])]
+
+    def folders(self, library, folders, photos, inside, search, default_only):
+        """The folders that these can be moved to: those in one folder, or with a search all that have this in their name."""
+        source, root, chosen = self.find(library, folders, photos, default_only)
+        taken = {x for x, is_folder in chosen if is_folder}
+        if search.strip():
+            wanted = plain(search.strip())
+            with library.lock:
+                found = [x for x in library.tree(source).counts if x and wanted in plain(x.rpartition("/")[2])]
+            found = [x for x in found if not any(x == y or x.startswith(y + "/") for y in taken)]
+        else:
+            folder = self.check_folder(root, inside)
+            inside = "/".join(x for x in inside.split("/") if x)
+            try:
+                with os.scandir(folder) as entries:  # also those without photos, which the app doesn't know
+                    names = [x.name for x in entries if x.is_dir(follow_symlinks=False) and not x.name.startswith((".", "@"))]
+            except OSError:
+                raise ValueError("That folder can't be read")
+            found = [x for x in (f"{inside}/{name}".strip("/") for name in names) if x not in taken]
+        found.sort(key=lambda x: [natural(part) for part in x.split("/")])
+        return {"source": source, "inside": inside, "total": len(found),
+                "from": sorted({x.rpartition("/")[0] for x, _ in chosen})[:2],
+                "folders": [{"path": x, "name": readable(x if search.strip() else x.rpartition("/")[2])} for x in found[:self.LISTED]]}
+
+    def group(self, library, names, chosen):
+        """Puts files that belong to a photo with it, such as its edits in an .xmp file: [[photo, others...]] of the chosen ones.
+
+        Those with the name of several photos only go along with all of them. Other photos that the app shows never do.
+        """
+        shown = [x for x in names if library.is_photo(x)]
+        others = [x for x in names if not library.is_photo(x) and not x.startswith(".") and not self.trash.is_leftover_name(x)
+                  and os.path.splitext(x)[1].lower() not in EXTENSIONS]
+        by_start, by_name = {}, {}  # name without its ending: the photos, and by the whole name
+        for name in shown:
+            by_start.setdefault(os.path.splitext(name)[0].lower(), []).append(name)
+            by_name[name.lower()] = name
+        groups = {x: [x] for x in names if x in chosen}
+        for name in others:
+            start = os.path.splitext(name)[0].lower()
+            photos = [by_name[start]] if start in by_name else by_start.get(start, ())
+            if name not in chosen and photos and all(x in chosen for x in photos):
+                groups[photos[0]].append(name)
+        return list(groups.values())
+
+    def plan(self, library, folders, photos, to, new, default_only):
+        """What would be moved there. Nothing is changed yet. With `new`, to a folder with this name in there, which may not exist yet."""
+        source, root, chosen = self.find(library, folders, photos, default_only)
+        target = os.path.relpath(self.check_folder(root, to), root).replace(os.sep, "/")
+        target = "" if target == "." else target
+        if new:
+            target = f"{target}/{self.check_name(new)}".strip("/")
+            if os.path.lexists(os.path.join(root, target)):
+                self.check_folder(root, target)
+        for inside, is_folder in chosen:
+            if is_folder and (target == inside or target.startswith(inside + "/")):
+                raise ValueError("A folder can't be moved into itself")
+        chosen = [x for x in chosen if x[0].rpartition("/")[0] != target]
+        if not chosen:
+            raise ValueError("Everything that you selected is already in that folder")
+        steps, merged, taken, count, others = [], [], set(), 0, 0
+        in_folder = {}  # folder: the names of the chosen photos in it
+        for inside, is_folder in chosen:
+            above, _, name = inside.rpartition("/")
+            if not is_folder:
+                in_folder.setdefault(above, set()).add(name)
+                continue
+            there = f"{target}/{name}".strip("/")
+            with library.lock:
+                inner = library.tree(source).counts.get(inside, 0)
+            count += inner
+            if there not in taken and not os.path.lexists(os.path.join(root, there)):
+                taken.add(there)
+                steps.append({"folder": (inside, there), "size": max(1, inner)})
+                continue
+            if there not in taken and (os.path.islink(os.path.join(root, there)) or not os.path.isdir(os.path.join(root, there))):
+                raise ValueError(f"A file in that folder has the name {readable(name)}")
+            merged.append(name)
+            steps += self.plan_merge(library, root, inside, there)
+        for above, names in sorted(in_folder.items()):
+            try:
+                there = os.listdir(os.path.join(root, above))
+            except OSError:
+                raise ValueError("The folder of those photos can't be read")
+            count += len(names)
+            for group in self.group(library, sorted(there, key=natural), names):
+                others += len(group) - 1
+                steps.append({"files": (above, group, target), "size": 1})
+        emptied = {x.rpartition("/")[0] for x, _ in chosen} | {x for x, is_folder in chosen if is_folder}
+        plan = {"library": library, "source": source, "root": root, "to": target, "steps": steps, "emptied": emptied - {""},
+                "label": readable(f"{source}/{target}".strip("/"))}
+        name = self.keep(self.plans, plan, 5)
+        return {"id": name, "photos": count, "others": others, "merged": [readable(x) for x in merged], "to": plan["label"]}
+
+    def plan_merge(self, library, root, old, new):
+        """Moves the files of a folder one by one, because there is another folder with its name."""
+        def failed(error):
+            raise ValueError(f"The folder {readable(os.path.basename(error.filename))} can't be read, so nothing was moved")
+        steps = []
+        for folder, dirs, names in os.walk(os.path.join(root, old), onerror=failed):
+            inside = os.path.relpath(folder, root).replace(os.sep, "/")
+            names += [x for x in dirs if os.path.islink(os.path.join(folder, x))]  # these can't be moved, which the end then says
+            dirs[:] = sorted(x for x in dirs if x != self.trash.LEFTOVER_FOLDER and not os.path.islink(os.path.join(folder, x)))
+            names = [x for x in sorted(names, key=natural) if not self.trash.is_leftover_name(x)]
+            together = self.group(library, names, {x for x in names if library.is_photo(x)})
+            along = {x for group in together for x in group}
+            steps += [{"files": (inside, group, new + inside[len(old):]), "size": 1} for group in together + [[x] for x in names if x not in along]]
+        return steps
+
+    def start(self, name, default_only, oncopies):
+        plan = self.plans.get(name)
+        if not plan or (default_only and plan["source"] != plan["library"].default):
+            raise ValueError("Too much has changed since the question. Please try again.")
+        record = {k: plan[k] for k in ("library", "source", "root", "label", "emptied")} | {"done": [], "made": []}
+        job = self.run("move", record, plan["steps"], self.move_step, oncopies)
+        self.plans.pop(name, None)
+        return job
+
+    def rename(self, library, folders, photos, name, default_only, oncopies):
+        if photos or len(folders) != 1:
+            raise ValueError("Select one folder to rename it")
+        source, root, [(inside, _)] = self.find(library, folders, photos, default_only, "rename", "renamed")
+        above, _, before = inside.rpartition("/")
+        name = self.check_name(name)
+        if name == before:
+            raise ValueError("The folder already has that name")
+        new = f"{above}/{name}".strip("/")
+        if os.path.lexists(os.path.join(root, new)) and not self.is_same(os.path.join(root, inside), os.path.join(root, new)):
+            raise ValueError("Something else there already has that name. To put two folders together, move one to where the other is.")
+        with library.lock:
+            size = max(1, library.tree(source).counts.get(inside, 0))
+        record = {"library": library, "source": source, "root": root, "label": readable(name), "emptied": set(), "done": [], "made": []}
+        return self.run("rename", record, [{"folder": (inside, new), "size": size}], self.move_step, oncopies)
+
+    def undo(self, name, default_only, oncopies):
+        record = self.done.get(name)
+        if not record or (default_only and record["source"] != record["library"].default):
+            raise ValueError("This can't be undone anymore")
+        steps = record["done"][::-1]
+        if not steps:
+            raise ValueError("This was already undone")
+        return self.run("unmove", record, steps, self.undo_step, oncopies)
+
+    # A step is one folder, or one photo with the files that belong to it. Each one is done completely or not at all.
+    # What was done is {"folder": (old, new)} or {"renamed": [(old, new)]}, with paths inside of the source.
+
+    def move_step(self, record, step):
+        root = record["root"]
+        if "folder" in step:
+            old, new = step["folder"]
+            self.rename_folder(root, old, new, record["made"])
+            return {"folder": (old, new), "size": step["size"]}
+        above, names, target = step["files"]
+        folder = self.check_folder(root, above)
+        there = self.trash.make_folder(root, target or ".", record["made"])
+        names = names[:1] + [x for x in names[1:] if os.path.lexists(os.path.join(folder, x))]
+        for name in names:
+            self.check_file(os.path.join(folder, name))
+        start = len(os.path.splitext(names[0])[0])
+        for number in itertools.count(1):  # all of them get the same number if any name is taken
+            new = [x if number == 1 else f"{x[:start]} ({number}){x[start:]}" for x in names]
+            try:
+                self.rename_together([(os.path.join(folder, x), os.path.join(there, y)) for x, y in zip(names, new)])
+                break
+            except FileExistsError:
+                pass
+        return {"renamed": [(f"{above}/{x}".strip("/"), f"{target}/{y}".strip("/")) for x, y in zip(names, new)], "size": 1}
+
+    def undo_step(self, record, step):
+        root = record["root"]
+        if "folder" in step:
+            old, new = step["folder"]
+            self.rename_folder(root, new, old, [])
+        else:
+            pairs = step["renamed"]
+            self.check_folder(root, pairs[0][1].rpartition("/")[0])
+            for _, new in pairs:
+                self.check_file(os.path.join(root, new))
+            made = []
+            try:
+                self.trash.make_folder(root, pairs[0][0].rpartition("/")[0] or ".", made)
+                self.rename_together([(os.path.join(root, new), os.path.join(root, old)) for old, new in pairs])
+            except FileExistsError:
+                self.trash.take_back((), made)
+                raise ValueError("Something else has the old name now")
+        if record["done"][-1] is step:
+            record["done"].pop()
+        else:  # one after it could not be undone
+            record["done"].remove(step)
+        return {k: (v[1], v[0]) if k == "folder" else [(new, old) for old, new in v] if k == "renamed" else v for k, v in step.items()}
+
+    @staticmethod
+    def check_file(path):
+        try:
+            if stat.S_ISREG(os.lstat(path).st_mode):
+                return
+        except OSError:
+            raise ValueError("Some photos aren't there anymore")
+        raise ValueError("Links can't be moved")
+
+    @staticmethod
+    def is_same(old, new):
+        """A disk may not distinguish capital letters"""
+        try:
+            return os.path.samestat(os.lstat(old), os.lstat(new))
+        except OSError:
+            return False
+
+    def rename_folder(self, root, old, new, made):
+        path, wanted = self.check_folder(root, old), os.path.join(root, new)
+        if any(x == path or x.startswith(path + os.sep) for x in self.mounts()):
+            raise ValueError(self.OTHER_DISK)
+        above = []
+        try:
+            self.trash.make_folder(root, new.rpartition("/")[0] or ".", above)
+            if self.is_same(path, wanted):
+                os.rename(path, wanted)
+            elif not self.trash.rename(path, wanted):
+                raise ValueError(self.OTHER_DISK)
+        except FileExistsError:
+            self.trash.take_back((), above)
+            raise ValueError("Something else there already has that name")
+        except (OSError, ValueError):
+            self.trash.take_back((), above)
+            raise
+        made += above
+
+    def rename_together(self, pairs):
+        """All or none. FileExistsError if a name is taken."""
+        for _, new in pairs:
+            if os.path.lexists(new):
+                raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), new)
+        done = []
+        try:
+            for old, new in pairs:
+                if not self.trash.rename(old, new):
+                    raise ValueError(self.OTHER_DISK)
+                done.append((old, new))
+        except (OSError, ValueError):
+            for old, new in reversed(done):
+                try:
+                    self.trash.rename(new, old)
+                except OSError as error:
+                    print(f"Could not move {new} back to {old}: {error}")
+            raise
+
+    @staticmethod
+    def mounts():
+        """Folders with a mount of their own can't be renamed, and neither should those around them"""
+        try:
+            with open("/proc/self/mounts", "rb") as lines:
+                found = [line.split()[1] for line in lines]
+            return [os.fsdecode(re.sub(rb"\\([0-7]{3})", lambda x: bytes([int(x[1], 8)]), x)) for x in found]
+        except (OSError, IndexError):
+            return []
+
+    def run(self, kind, record, steps, action, oncopies):
+        """Does one step after the other in the background, and waits a moment for the end."""
+        library = record["library"]
+
+        def work(job):
+            done, noted, in_a_row, copies = [], time.time(), 0, []
+            try:
+                for step in list(steps):
+                    if job["stop"]:
+                        break
+                    try:
+                        with library.deleting:  # not for all of them, so that other screens don't wait
+                            result = action(record, step)
+                            done.append(result)
+                            if kind != "unmove":
+                                record["done"].append(result)
+                        job["done"] += step["size"]
+                        in_a_row = 0
+                    except (OSError, ValueError) as error:
+                        if isinstance(error, OSError):
+                            print(f"Could not move something in {record['source']}: {error}")
+                            error = ("The app has no permission to change that folder" if error.errno in (errno.EACCES, errno.EPERM, errno.EROFS) else
+                                     f"Something could not be moved: {error.strerror}")
+                        job["failed"] += step["size"]
+                        job["reason"] = library.words(str(error))
+                        in_a_row += 1
+                        if in_a_row >= GIVE_UP_AFTER:
+                            break
+                    if time.time() - noted > 2:
+                        copies += self.note(job, record, done)
+                        done, noted = [], time.time()
+            finally:
+                copies += self.note(job, record, done)
+                with library.deleting:
+                    if kind == "unmove":
+                        if not record["done"]:
+                            self.trash.take_back((), record["made"])  # only those that are empty
+                            record["made"] = []
+                    elif record["done"]:
+                        job["item"] = self.keep(self.done, record, self.KEPT)
+                        timer = threading.Timer(self.TIDY_AFTER, self.tidy, [record])
+                        timer.daemon = True
+                        timer.start()
+                    else:
+                        self.trash.take_back((), record["made"])
+            self.move_copies(copies, oncopies)
+
+        job = library.start_job(kind, sum(x["size"] for x in steps), work, label=record["label"], arrived=[])
+        until = time.monotonic() + self.ANSWER_AFTER
+        while job["running"] and time.monotonic() < until:
+            time.sleep(0.01)
+        return job
+
+    def note(self, job, record, done):
+        """Lets the lists, marks and dates follow. Returns [(old path, new path)] of the photos."""
+        files = {old: new for step in done for old, new in step.get("renamed", ())}
+        folders = [step["folder"] for step in done if "folder" in step]
+        if not done:
+            return []
+        copies, ids = [], {}
+        for library in self.libraries:
+            for source, root in list(library.roots.items()):
+                # A folder can be a source of photos and one of videos
+                if not (library is record["library"] and source == record["source"]) and not self.is_same(os.path.realpath(root), record["root"]):
+                    continue
+                found, problem = library.relocate(source, files, folders)
+                if problem:
+                    print(problem)
+                    job["reason"] = problem
+                ids.update((old, new) for old, (new, *_) in found.items())
+                copies += [(old, new) for _, old, new in found.values()]
+        self.duplicates.relocate(ids)
+        # Something that came back or got the name of another one isn't gone
+        new = set(ids.values())
+        job["photos"] = [x for x in {*job["photos"], *ids} if x not in new]
+        job["arrived"] += ids.values()
+        return copies
+
+    def move_copies(self, copies, oncopies):
+        """They would only be made again, so this must not fail or take long."""
+        until = time.monotonic() + self.COPIES_FOR
+
+        def work(start, end):
+            for i in range(start, len(copies), 100):
+                if time.monotonic() > end:
+                    return i
+                try:
+                    oncopies(copies[i:i + 100])
+                except (OSError, sqlite3.Error) as error:
+                    print(f"Could not keep the resized copies of photos that were moved: {error}")
+            return len(copies)
+        left = work(0, until)
+        if left < len(copies):
+            threading.Thread(target=work, args=(left, float("inf")), daemon=True).start()
+
+    def tidy(self, record):
+        """Removes the folders that are empty now, like after deleting"""
+        with record["library"].deleting:
+            if not record["done"]:
+                return  # it was undone
+            root = record["root"]
+            for inside in sorted(record["emptied"], key=len, reverse=True):
+                folder = os.path.join(root, inside)
+                if os.path.isdir(folder) and os.path.realpath(folder) == folder:
+                    for inner in [x for x, *_ in os.walk(folder, topdown=False)] if self.is_empty(folder) else ():
+                        self.trash.tidy(inner, root)
+
+    def is_empty(self, folder):
+        """Whether no files are in it or further inside, except for those that computers make"""
+        for _, dirs, names in os.walk(folder):
+            if self.trash.LEFTOVER_FOLDER in dirs:
+                dirs.remove(self.trash.LEFTOVER_FOLDER)
+            if not all(self.trash.is_leftover_name(x) for x in names):
+                return False
+        return True
 
 
 class Previews:
@@ -3339,7 +3905,7 @@ class Sessions:
             self.save()
 
 
-def make_handler(library, settings, cache, token, admin_password, config_path, devices, sessions, trash, videos, duplicates):
+def make_handler(library, settings, cache, token, admin_password, config_path, devices, sessions, trash, videos, duplicates, moves):
     save_lock = threading.RLock()  # save_shared can be part of a longer change
     slots = Slots(settings["photosProcessed"])
     previews = Previews(cache)
@@ -3617,6 +4183,50 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             source.delete_many(body.get("plan"), shielded, self.after_delete)
             self.show_job(body["client"])
 
+        def move(self, path, body):
+            """Moves files and folders inside of their source, or renames a folder. First comes a question about what would be moved."""
+            if not settings["destructive"]:
+                raise ValueError("Destructive mode is off. Turn it on at the admin page.")
+            if not isinstance(body.get("client"), str):
+                raise ValueError("Expected a screen")
+            shielded, source = self.default_only(body["client"]), videos if body.get("kind") == "videos" else library
+
+            def text(name):
+                if not isinstance(body.get(name, ""), str):
+                    raise ValueError("Expected a text")
+                return body.get(name, "")
+            try:
+                if path.endswith("/undo"):
+                    moves.undo(text("id"), shielded, self.keep_copies)
+                elif path.endswith("/start"):
+                    moves.start(text("plan"), shielded, self.keep_copies)
+                else:
+                    chosen = [body.get(k) for k in ("folders", "photos")]
+                    if not all(isinstance(x, list) and all(isinstance(y, str) for y in x) for x in chosen) or not any(chosen):
+                        raise ValueError("Expected folders and photos")
+                    if path.endswith("/folders"):
+                        return self.json(moves.folders(source, *chosen, text("inside"), text("search"), shielded))
+                    if path.endswith("/plan"):
+                        plan = moves.plan(source, *chosen, text("to"), text("new"), shielded)
+                        return self.json({**plan, "hidden": self.hidden_in(source, chosen[0], body["client"], body.get("page"))})
+                    moves.rename(source, *chosen, text("name"), shielded, self.keep_copies)
+            except ValueError as error:
+                raise ValueError(source.words(str(error)))
+            self.show_job(body["client"])
+
+        def keep_copies(self, moved):
+            """The resized copies of photos that were moved, [(old path, new path)], stay in use"""
+            known = []
+            for old, new in moved:
+                version = version_of(new)
+                if version:
+                    known.append((old, new, version))
+                    names = [[copy_name(path, version, size) for size in {*GRID_SIZES, settings["maxImageSize"]}] + Previews.names(path, version)
+                             for path in (old, new)]
+                    for pair in zip(*names):
+                        cache.rename(*pair)
+            tiles.relocate(known)
+
         def change_duplicates(self, path, body):
             if not isinstance(body.get("client"), str):
                 raise ValueError("Expected a screen")
@@ -3672,8 +4282,9 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
         def show_job(self, client, slot="files"):
             job = library.jobs.get(slot, {})
             # Only at the end, because there can be many
-            self.json({**{k: v for k, v in job.items() if k not in ("photos", "stop")},
-                       "photos": [] if job.get("running") else job.get("photos", []), "count": len(self.deleted(client))})
+            self.json({**{k: v for k, v in job.items() if k not in ("photos", "arrived", "stop")},
+                       "photos": [] if job.get("running") else job.get("photos", []),
+                       "arrived": [] if job.get("running") else job.get("arrived", []), "count": len(self.deleted(client))})
 
         def deleted(self, client):
             return trash.listing(self.only(client))
@@ -3825,6 +4436,8 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                     return self.index(self.read_json(5_000_000))
                 elif path in ("/api/admin/duplicates/search", "/api/admin/duplicates/keep", "/api/admin/duplicates/delete"):
                     return self.change_duplicates(path, self.read_json(5_000_000))
+                elif path in MOVE_PATHS:
+                    return self.move(path, self.read_json(5_000_000))
                 elif path == "/api/admin/undelete":
                     return self.undelete_photo(self.read_json())
                 elif path == "/api/admin/clear-deleted":
@@ -4102,10 +4715,11 @@ def main():
         print("WARNING: AUTH_TOKEN is not set, so anyone who can reach this server can view the photos")
     admin_password = os.environ.get("ADMIN_PASSWORD", "")
     print("Admin page: /admin" if admin_password else "Admin page is off: set ADMIN_PASSWORD to enable it")
+    duplicates = Duplicates(args.cache, args.config.with_name("not-duplicates.json"))
     handler = make_handler(library, settings, cache, token,
                            admin_password, args.config, devices,
                            Sessions(args.config.with_name("sessions.json"), admin_password), trash, videos,
-                           Duplicates(args.cache, args.config.with_name("not-duplicates.json")))
+                           duplicates, Moves([library, videos], duplicates))
     ThreadingHTTPServer.request_queue_size = 128
     server = ThreadingHTTPServer((args.host, args.port), handler)
     # In a container only its own port is known. The one on the host can be different.

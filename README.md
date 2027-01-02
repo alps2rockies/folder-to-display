@@ -18,7 +18,7 @@ It is originally based on the [ImmichFrame](https://github.com/immichFrame/Immic
 ## Features
 
 - **Five layouts:** one photo, two, three or four side by side, or a grid of up to about 288 frames with its own size, shape and speed.
-- **Gallery:** browse, select, index and delete photos and folders.
+- **Gallery:** browse, select, index, move and delete photos and folders, and rename folders.
 - **Duplicates:** find photos that are exactly the same file, and delete the extra copies, many at once.
 - **Picture Wall:** one endless wall of all photos, from 10 to 1500 pixels each, to drag in every direction.
 - **Videos:** a page like the gallery, which plays them with sound and full screen.
@@ -234,6 +234,23 @@ A question comes first for folders and selections. If a folder has files that th
 Earlier versions copied deleted files to a folder of your choice, mounted as `/deleted`. They stay there. Keep that path in
 the container for as long as you want to put them back with Undelete. After that, you can remove it. Nothing new goes there.
 
+### Move and rename
+
+In the gallery, photos, videos and folders can go to another folder of the same source, and folders can get another name. It needs the
+same setup as [deleting](#delete-photos-and-videos): Read/Write access, **Destructive mode** and a browser that is signed in at the admin page.
+
+- **Move:** [select](#select-several) photos or folders, and press **Move** at the top right. Open the folder they should go to, or search for it, and press **Move here**.
+  The last 4 destinations of each source are at the top of the list. **New folder** makes one in the folder that is open. A question with the destination comes before anything moves.
+- **Rename:** select one folder and press **Rename**. Names can't start with a dot or @, or have characters that Windows can't show on a share.
+- **Undo** shows at the bottom for 15 seconds, and stays while the mouse is on it.
+- **Nothing is replaced.** If the name of a photo is taken, the moved one gets a number, such as `photo (2).jpg`. If a folder with the same name is there, the question
+  offers to merge them. The merged folder keeps the category that it had there.
+- **What goes along:** [favorites](#favorites), dates and resized copies. A folder moves with everything in it. With single photos go files of the same name, such as `photo.xmp`
+  or `photo.jpg.json`. If several photos have that name, they only go when all of these do.
+- **What can't move:** whole sources, anything to another source, links, and folders that are a disk or mount of their own. Photos and videos have to be moved separately.
+- A folder that is empty about 20 seconds after moving is removed, in the same way as after deleting. Deleted media goes back to the folder it was in, under its old name.
+- Other programs that use the same folders, such as Immich or Plex, may see a moved photo as a deleted and a new one, and lose its albums or edits.
+
 ### Find duplicates
 
 Finds photos that are exactly the same file, whatever their names are, in all photo sources that are on. Resized or edited copies don't count, and neither do videos.
@@ -410,7 +427,7 @@ screens, and anyone at a screen can change it. Other open screens follow within 
 #### Select several
 
 Tick the box at the bottom right of a tile. On a touch screen, press and hold a tile first, then tap more. For many in a row,
-tick the first, then hold Shift and click the last, or press and hold the last one. You can then delete, mark or index them. Opening another folder clears the selection.
+tick the first, then hold Shift and click the last, or press and hold the last one. You can then delete, [move](#move-and-rename), mark or index them. Opening another folder clears the selection.
 
 #### Index folders
 
@@ -547,7 +564,7 @@ Also on this page:
 - **Photo sources** and **Video sources:** which folders are shown. New ones start turned on, and at least one photo source has to stay on.
   Screens follow within about a minute. Those that are on can also be turned off in the [filter menu](#filter-menu), and then have "Off in the filter menu" beside them here.
 - **Default:** the source that screens show while [the shield](#the-shield) is on.
-- **Destructive mode:** allows [deleting](#delete-photos-and-videos).
+- **Destructive mode:** allows [deleting](#delete-photos-and-videos), [moving and renaming](#move-and-rename).
 - **Check for new photos:** videos too. "Rescan photos now" does it at once, and so does a start of the container.
   - **Every…:** 1 to 24 hours, or 2 to 7 days. The check waits until a screen is open, so your disks can sleep.
   - **Daily at…:** at this time each day, also if no screen is open. It is the time zone of the container. Unraid sets that by itself.
