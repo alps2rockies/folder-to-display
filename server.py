@@ -43,6 +43,7 @@ DEFAULTS = {
     "favoriteTypes": ["favorite", "jewelry", "landscape", "transportation"], "favoriteOrder": [], "favoriteTop": [], "favoriteFilter": [],
     "favoriteKept": [], "favoriteLooks": {},  # which ones there are, and what was changed about them
     "cacheLimit": 0, "maxImageSize": 2560, "rescanMode": "every", "rescanSeconds": 3600, "rescanAt": "03:00", "photosProcessed": 4,
+    "prefillMode": "off", "prefillDay": "sunday", "prefillAt": "04:00", "prefillCopies": "large",
     "sourcesOff": [], "defaultSource": "", "destructive": False,
     "videoSourcesOff": [], "defaultVideoSource": "",
     "zoomSet": {},  # how often each of ZOOMED was set for all screens, which ends the zoom of each browser
@@ -100,6 +101,12 @@ class Library:
         """Returns when done. Screens keep getting photos meanwhile."""
         with self.scanning:
             self.scan_all()
+
+    def scan_since(self, moment):
+        """Like `scan`, but not if one that was running has ended after that moment."""
+        with self.scanning:
+            if self.scanned < moment:
+                self.scan_all()
 
     def scan_soon(self):
         """Scans in the background, unless a scan is already running."""
@@ -870,7 +877,8 @@ class Library:
         with self.lock:
             slot = kind if kind in ("index", "duplicates") else "files"
             if self.jobs.get(slot, {}).get("running"):
-                raise ValueError("Other folders are still being indexed. Stop that first, or wait until it is done." if kind == "index" else
+                raise ValueError("The cache is being pre-filled. Stop that first, or wait until it is done." if self.jobs[slot].get("prefill") else
+                                 "Other folders are still being indexed. Stop that first, or wait until it is done." if kind == "index" else
                                  "Duplicates are already being searched for" if kind == "duplicates" else
                                  "Other files are still being deleted, moved or put back. Try again when that is done.")
             job = self.jobs[slot] = {"id": secrets.token_hex(8), "kind": kind, "total": total, "done": 0, "failed": 0, "reason": "",
@@ -884,6 +892,7 @@ class Library:
                 print(f"Stopped working on many files: {error!r}")
                 job["reason"] = job["reason"] or "Something went wrong; see the server log"
             finally:
+                job["ended"] = time.time()
                 job["running"] = False
         threading.Thread(target=run, daemon=True).start()
         return job
@@ -905,39 +914,46 @@ class Library:
                 path = next((self.sources[x][key] for x in names if key in self.sources.get(x, ())), None)
                 if path:  # or it was deleted meanwhile
                     paths[key] = path
+        return self.start_job("index", len(paths), lambda job: self.index_files(job, paths, workers, make))
+
+    def index_files(self, job, paths, workers, make):
+        """The work of such a job, for these files {id: path}."""
         left, taking = iter(sorted(paths.items(), key=lambda x: x[1])), threading.Lock()  # in this order, a disk has less to search
 
-        def work(job):
-            def worker():
-                while not job["stop"]:
-                    with taking:
-                        key, path = next(left, (None, None))
-                    if path is None:
-                        return
-                    try:
-                        if self.dates:
-                            self.dates.index(key, path)
-                        make(Path(path))
-                        good, reason = True, ""
-                    except NoSpace as error:
-                        job["stop"], job["reason"] = True, str(error)
-                        return
-                    except Exception as error:
-                        print(f"Could not index {path}: {error}")
-                        good, reason = False, "Some photos can't be read; see the server log"
-                    with taking:
-                        job["done" if good else "failed"] += 1
-                        job["reason"] = job["reason"] or reason
-            threads = [threading.Thread(target=worker, daemon=True) for _ in range(workers)]
-            for thread in threads:
-                thread.start()
-            for thread in threads:
-                thread.join()
-            if self.dates:
-                with self.dates.lock:
-                    self.dates.save()  # the last ones
+        def worker():
+            while not job["stop"]:
+                with taking:
+                    key, path = next(left, (None, None))
+                if path is None:
+                    return
+                try:
+                    if self.dates:
+                        self.dates.index(key, path)
+                    make(Path(path))
+                    good, reason = True, ""
+                except NoSpace as error:
+                    job["stop"], job["reason"] = True, str(error)
+                    return
+                except Exception as error:
+                    print(f"Could not index {path}: {error}")
+                    good, reason = False, f"Some {self.WORD}s can't be read; see the server log"
+                with taking:
+                    job["done" if good else "failed"] += 1
+                    job["reason"] = job["reason"] or reason
+        threads = [threading.Thread(target=worker, daemon=True) for _ in range(workers)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        if self.dates:
+            with self.dates.lock:
+                self.dates.save()  # the last ones
 
-        return self.start_job("index", len(paths), work)
+    def files_to_prefill(self):
+        """{id: path} in the sources that the admin page has on, also those that the filter menu hides for now, and in the default one."""
+        with self.lock:
+            return {key: path for name, found in self.sources.items() if name not in self.turned_off or name == self.default
+                    for key, path in found.items()}
 
     def each(self, job, source, files, action):
         """Does it with one file after the other, and keeps the lists of photos up to date meanwhile."""
@@ -2203,6 +2219,9 @@ def as_jpeg(image):
     return buffer.getvalue()
 
 
+CACHE_FULL = "The image cache is full. Set a larger Max cache size on the admin page to make more copies"
+
+
 def make_copies(path, sizes, cache, slots):
     """Makes the copies that are missing, and reads the photo only once for that."""
     info = path.stat()
@@ -2211,7 +2230,7 @@ def make_copies(path, sizes, cache, slots):
     if not missing:
         return
     if cache.is_full():
-        raise NoSpace("The image cache is full. Set a larger Max cache size on the admin page to index more")
+        raise NoSpace(CACHE_FULL)
     with slots, Image.open(path) as img:
         if getattr(img, "is_animated", False):
             return  # shown as it is
@@ -3754,16 +3773,19 @@ INTEGERS = ("gallerySize", "wallSize", "gridSpeed", "photosAtOnce", "gridColumns
             "rescanSeconds", "photosProcessed")
 TENTHS = ("photoTime", "fadeTime", "transitionDuration", "gridInterval", "cacheLimit")
 AUTOMATIC = {"fadeTime": 1, "photosAtOnce": 1}  # one beta stored None, which now means these
-SERVER_ONLY = ("cacheLimit", "maxImageSize", "rescanMode", "rescanSeconds", "rescanAt", "photosProcessed", "sourcesOff", "defaultSource", "videoSourcesOff", "defaultVideoSource", "sourcesHidden", "videoSourcesHidden", "destructive", "favoriteOrder", "favoriteKept", "favoriteLooks", "startChosen")  # about the server, so not part of what a screen gets or stores
+SERVER_ONLY = ("cacheLimit", "maxImageSize", "rescanMode", "rescanSeconds", "rescanAt", "prefillMode", "prefillDay", "prefillAt", "prefillCopies", "photosProcessed", "sourcesOff", "defaultSource", "videoSourcesOff", "defaultVideoSource", "sourcesHidden", "videoSourcesHidden", "destructive", "favoriteOrder", "favoriteKept", "favoriteLooks", "startChosen")  # about the server, so not part of what a screen gets or stores
 FRAME_SHAPES = {"9:16": 9 / 16, "2:3": 2 / 3, "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1,
                 "5:4": 5 / 4, "4:3": 4 / 3, "3:2": 3 / 2, "16:9": 16 / 9}
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")  # as datetime counts them
 CHOICES = {"gridShape": tuple(FRAME_SHAPES), "layout": ("single", "splitview", "tripleview", "quadview", "grid"), "style": ("none", "solid", "transition", "blur"),
            "transition": ("fade", "crossfade", "slide", "flip", "scale", "random"),
            "accent": ("blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "lightgrey", "darkgrey", "contrast"),
-           "theme": ("night", "day", "auto"), "rescanMode": ("every", "daily"), "openIn": ("slideshow", "gallery", "videos", "wall"), "folderOrder": ("name", "newest", "oldest"),
+           "theme": ("night", "day", "auto"), "rescanMode": ("every", "daily"),
+           "prefillMode": ("off", "daily", "weekly"), "prefillDay": WEEKDAYS, "prefillCopies": ("small", "large"), "openIn": ("slideshow", "gallery", "videos", "wall"), "folderOrder": ("name", "newest", "oldest"),
            "background": ("blur", "black", "offblack", "darkgrey", "grey", "lightgrey", "white")}
 PATTERNS = {
     "rescanAt": r"([01][0-9]|2[0-3]):[0-5][0-9]",  # in the time zone of the server
+    "prefillAt": r"([01][0-9]|2[0-3]):[0-5][0-9]",
     "language": r"[a-z]{2}([A-Z]{2})?",
     "baseFontSize": r"\d{1,3}(px|%|em|rem)",
 }
@@ -3912,23 +3934,36 @@ def rescan_interval(settings):
     return settings["rescanSeconds"] if settings["rescanMode"] == "every" else math.inf
 
 
-def next_daily(at, after):
-    """The first time the clock shows `at`, such as "03:00", after that moment."""
+def next_daily(at, after, day=None):
+    """The first time the clock shows `at`, such as "03:00", after that moment. With a day, such as "sunday", only on that one."""
     hour, minute = map(int, at.split(":"))
     due = after.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    return due if due > after else due + timedelta(days=1)
+    due = due if due > after else due + timedelta(days=1)
+    return due if day is None else due + timedelta(days=(WEEKDAYS.index(day) - due.weekday()) % 7)
 
 
-def scan_daily(settings, libraries):
-    """Scans at the chosen time of day, also if no screen is open. Looks at the clock often, because it can be
-    changed, and so can the settings."""
-    before = datetime.now()
+def run_schedules(settings, libraries, prefill):
+    """Scans and fills the cache at the chosen times, also if no screen is open. Looks at the clock often, because it
+    can be changed, and so can the settings."""
+    before, waiting = datetime.now(), False
     while True:
         time.sleep(10)
         now = datetime.now()
         if settings["rescanMode"] == "daily" and next_daily(settings["rescanAt"], before) <= now:
             for library in libraries:
                 library.scan_soon()
+        mode = settings["prefillMode"]
+        if mode != "off" and next_daily(settings["prefillAt"], before, settings["prefillDay"] if mode == "weekly" else None) <= now:
+            waiting = True
+        job = libraries[0].jobs.get("index", {})
+        if mode == "off" or job.get("running") and job.get("prefill"):
+            waiting = False  # one that is still running goes on, and there is no second one after it
+        if waiting:
+            try:
+                prefill(settings["prefillCopies"] == "large")
+                waiting = False
+            except ValueError:
+                pass  # folders are being indexed, so it starts after that
         before = now
 
 
@@ -4182,6 +4217,51 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
     tiles = Tiles(cache, slots, previews)
     link_key = secrets.token_bytes(32)  # for the links to videos, which end with the server
     LINK_LASTS = 6 * 3600  # seconds
+
+    def copier(large):
+        """What makes the copies of a photo that are missing, with or without the large one"""
+        largest = settings["maxImageSize"]
+        sizes = {min(x, largest) for x in GRID_SIZES} | ({largest} if large else set())
+
+        def make(path):
+            if settings["maxImageSize"] != largest:
+                raise NoSpace("The Max image size was changed. Please start again")
+            make_copies(path, sizes, cache, slots)
+            with slots:
+                tiles.make(path)
+        return make
+
+    def prefill_video(path):
+        info = path.stat()
+        if cache.is_full() and not all(map(cache.has, Previews.names(path, f"{info.st_mtime_ns}-{info.st_size}"))):
+            raise NoSpace(CACHE_FULL)
+        try:
+            tiles.make(path)  # makes the picture too, unless the tiny copy is already there
+            if not previews.get(path, False):
+                raise ValueError("the video can't be read")
+        except OSError as error:
+            if error.errno in (errno.ENOSPC, errno.EDQUOT):
+                raise NoSpace(f"The image cache can't be written: {error.strerror}")
+            raise
+
+    def prefill(large):
+        """Makes the copies of all photos and the pictures of all videos in the background. Looks for new ones first."""
+        def work(job):
+            log("Pre-filling the cache")
+            began, now = time.monotonic(), time.time()
+            for shown in (library, videos):
+                if not job["stop"]:
+                    shown.scan_since(now)
+            groups = [(library, library.files_to_prefill(), copier(large)), (videos, videos.files_to_prefill(), prefill_video)]
+            job["total"], job["looking"] = sum(len(paths) for _, paths, _ in groups), False
+            # At most half, so that the screens don't have to wait
+            for shown, paths, make in groups:
+                shown.index_files(job, paths, max(1, settings["photosProcessed"] // 2), make)
+            left = job["total"] - job["done"] - job["failed"]
+            log(f"Pre-filling the cache {'stopped' if left else 'ended'} after {seconds_since(began)}: {job['done']:,} done, "
+                f"{job['failed']:,} failed, {left:,} left. {job['reason']}".rstrip())
+        # Until the scan has ended, the total is the number of those that are known
+        return library.start_job("index", len(library.files_to_prefill()) + len(videos.files_to_prefill()), work, prefill=True, looking=True)
 
     class Handler(BaseHTTPRequestHandler):
         def send(self, data, mime, status=200, about=None):
@@ -4538,17 +4618,8 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                 raise ValueError("Expected folders and photos")
             if not isinstance(body.get("client"), str):
                 raise ValueError("Expected a screen")
-            largest = settings["maxImageSize"]
-            sizes = {min(x, largest) for x in GRID_SIZES} | ({largest} if body.get("large") is True else set())
-
-            def make(path):
-                if settings["maxImageSize"] != largest:
-                    raise NoSpace("The Max image size was changed. Please index again")
-                make_copies(path, sizes, cache, slots)
-                with slots:
-                    tiles.make(path)
             # At most half, so that the screens don't have to wait
-            library.index(*chosen, self.default_only(body["client"]), max(1, settings["photosProcessed"] // 2), make)
+            library.index(*chosen, self.default_only(body["client"]), max(1, settings["photosProcessed"] // 2), copier(body.get("large") is True))
             self.show_job(body["client"], "index")
 
         def show_job(self, client, slot="files"):
@@ -4706,6 +4777,12 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                     return self.json({})
                 elif path == "/api/admin/index":
                     return self.index(self.read_json(5_000_000))
+                elif path == "/api/admin/prefill":
+                    large = self.read_json().get("large")
+                    if not isinstance(large, bool):
+                        raise ValueError("Expected which copies to make")
+                    prefill(large)
+                    return self.show_job("", "index")
                 elif path in ("/api/admin/duplicates/search", "/api/admin/duplicates/keep", "/api/admin/duplicates/delete"):
                     return self.change_duplicates(path, self.read_json(5_000_000))
                 elif path in MOVE_PATHS:
@@ -4865,6 +4942,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
         def log_message(self, *args):
             pass
 
+    Handler.prefill = staticmethod(prefill)  # for the schedule
     return Handler
 
 
@@ -5003,7 +5081,7 @@ def main():
     library.scan_soon()  # after the pages can be opened, because many photos take a while
     videos.scan_soon()
     threading.Thread(target=log_start, args=([library, videos], server, where), daemon=True).start()
-    threading.Thread(target=scan_daily, args=(settings, [library, videos]), daemon=True).start()
+    threading.Thread(target=run_schedules, args=(settings, [library, videos], handler.prefill), daemon=True).start()
     def clean_up():
         with library.deleting:
             trash.clean_up()
