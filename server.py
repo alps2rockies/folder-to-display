@@ -902,6 +902,9 @@ class Library:
                 thread.start()
             for thread in threads:
                 thread.join()
+            if self.dates:
+                with self.dates.lock:
+                    self.dates.save()  # the last ones
 
         return self.start_job("index", len(paths), work)
 
