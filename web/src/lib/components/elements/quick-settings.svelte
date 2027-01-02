@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as api from '$lib/index';
-	import { onMount, untrack } from 'svelte';
+	import { flushSync, onMount, untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import {
 		mdiClose,
@@ -28,13 +28,13 @@
 	import { gridSpeeds, gridTiming, photoTime, slideFade } from '$lib/constants/timing';
 	import { shieldPending, shieldPressed, shieldProblem } from '$lib/stores/shield.store';
 	import { gridPhotoCount } from '$lib/stores/grid.store';
-	import { adminOpen, colorsTried, galleryAtTop, galleryBars, galleryOpen, holdingShield, menuButtonShown, namesHeld, rightHeldAt, rightPressedAt, thirdTwoFingerTap, viewedPhoto, viewedVideo, wallOpen, wallSize } from '$lib/stores/viewer.store';
+	import { adminOpen, colorsTried, galleryAtTop, galleryBars, galleryOpen, holdingShield, menuButtonShown, markChoice, menuAt, namesHeld, rightDown, thirdTwoFingerTap, viewedPhoto, viewedVideo, wallOpen, wallSize } from '$lib/stores/viewer.store';
 	import { accentColors, accentNames } from '$lib/hooks/accent';
 	import { backgroundColors, backgrounds, inGallery } from '$lib/hooks/useTheme';
 	import { currentMode } from '$lib/modes';
 	import { opening, openingDone, openingShown } from '$lib/opening';
 	import { openAdminPage } from '$lib/hooks/galleryHistory';
-	import { NEXT_TAP_DISTANCE, NEXT_TAP_MS, NEXT_TWO_FINGERS_MS, TWO_FINGERS_MOVE, TWO_FINGERS_MS } from '$lib/constants/taps';
+	import { NEXT_TAP_DISTANCE, NEXT_TAP_MS, NEXT_TWO_FINGERS_MS, RIGHT_CLICK_MS, TWO_FINGERS_MOVE, TWO_FINGERS_MS } from '$lib/constants/taps';
 	import { watchMouse } from '$lib/hooks/mouseOver';
 
 	const SAVE_DELAY_MS = 300;
@@ -43,7 +43,7 @@
 	const SHIELD_FLASH_MS = 1000;
 	const TAPS = 3; // in one place turn on the shield
 	const SHIELD_OFF_MS = 3000; // how long Ctrl, Shift and the left button, or the button of the wheel, turn it off
-	const NAMES_AFTER_MS = 330; // of holding the right button on a large photo
+	const CLICK_MS = RIGHT_CLICK_MS; // a longer press of the right button is no click, and shows the names on a large photo
 	const RING_AFTER_MS = 150; // a click shows nothing
 	const FINGERS_OFF_MS = 3000; // the same for two fingers
 	const FINGERS_RING_AFTER_MS = 500;
@@ -459,88 +459,110 @@
 
 	function onEscape(event: KeyboardEvent) {
 		if (event.key !== 'Escape' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-		rightAt = undefined; // letting go does nothing more
+		endRightPress(); // letting go does nothing more
+		$menuAt = undefined;
 		countEscape();
 	}
 	// Already here, because the filter menu keeps the key from listeners that are added after its own
 	window.addEventListener('keydown', onEscape, true);
 
-	// On a large photo or a video, a right click goes back to the slideshow or the gallery, and holding the button opens
-	// the list of types there and shows the names of its folders, or that of the video. Browsers send contextmenu when it is pressed or only when it is released.
-	let onPhoto = false; // where the last press of the right button was
-	let namesTimer: number | undefined;
-
-	// In the slideshow and on the wall, holding it opens the list too.
-	let onScreen = false;
+	// A right press opens the list of types at the mouse: on a photo or video of the slideshow or the wall, on a tile of the
+	// gallery, and anywhere on a large photo or a video. While it is held there, the names show too. Two quick right clicks
+	// turn on the shield: the second one closes that list again.
+	let rightUsed = false; // the last press was for one of these, so the browser's own menu stays closed
 	let rightAt: { x: number; y: number } | undefined; // while it is down
-	let rightWasHeld = false;
-
-	// Two right clicks turn on the shield. One alone does nothing, or closes what is open.
+	let forShield = false; // it is the second one
+	let clickTimer: number | undefined; // while it may still be a click
 	let lastRight: { x: number; y: number; time: number } | undefined;
 
-	function onRightClick({ clientX: x, clientY: y, timeStamp: time }: MouseEvent) {
-		const again = !!lastRight && time - lastRight.time < NEXT_RIGHT_MS && Math.hypot(x - lastRight.x, y - lastRight.y) < NEXT_TAP_DISTANCE;
+	const isAgain = (x: number, y: number, time: number) =>
+		!!lastRight && time - lastRight.time < NEXT_RIGHT_MS && Math.hypot(x - lastRight.x, y - lastRight.y) < NEXT_TAP_DISTANCE;
+
+	function onRightClick({ clientX: x, clientY: y, timeStamp: time }: MouseEvent, again = isAgain(x, y, time)) {
 		lastRight = again ? undefined : { x, y, time };
-		if (again && shieldReady()) shieldOn(insideScreen(x, y));
+		if (!again || !shieldReady()) return;
+		$viewedPhoto = $viewedVideo = undefined;
+		shieldOn(insideScreen(x, y));
+	}
+
+	// All photos of the folder of a large photo. There, a right click still closes both.
+	const inWholeFolder = () => !!$viewedPhoto && !!document.getElementById('folder-view');
+
+	/** Opens the list, unless this is the second click or there is nothing for it. Returns whether the press is used. */
+	function startRight({ target, clientX: x, clientY: y, timeStamp: time }: MouseEvent) {
+		let at = target as Element | null;
+		if ($markChoice && at?.id === 'mark-choice') {
+			// Beside the open list, which goes away. Nothing under it can be found before.
+			$markChoice = undefined;
+			flushSync();
+			at = document.elementFromPoint(x, y);
+		}
+		if (!at || $adminOpen || at.closest('[data-quick-settings]')) return false;
+		const onPhoto = !!($viewedPhoto || $viewedVideo);
+		const onTile = !onPhoto && $galleryOpen && !!at.closest('#gallery [data-menu]');
+		if (!onTile && ((!onPhoto && $galleryOpen) || at.closest('input'))) return false;
+		forShield = isAgain(x, y, time) && shieldReady();
+		if (!forShield && !inWholeFolder()) $menuAt = new DOMRect(x, y);
+		return true;
 	}
 
 	function onRightPress(event: PointerEvent) {
 		endRightPress();
-		onPhoto = onScreen = rightWasHeld = false;
+		$menuAt = undefined;
+		rightUsed = forShield = false;
 		if (event.button !== 2 && !event.ctrlKey) lastRight = undefined;
-		const { clientX: x, clientY: y } = event;
-		if (event.pointerType === 'touch' || event.button !== 2 || (event.target as Element).closest('[data-quick-settings], input')) return;
-		onPhoto = !!($viewedPhoto || $viewedVideo);
-		onScreen = !onPhoto && !$galleryOpen && !$adminOpen;
-		if (!onPhoto && !onScreen) return;
-		rightAt = { x, y };
-		if (onScreen) $rightPressedAt = new DOMRect(x, y);
-		namesTimer = window.setTimeout(() => {
-			namesTimer = undefined;
-			rightWasHeld = true;
+		if (event.pointerType === 'touch' || event.button !== 2) return;
+		$rightDown = true; // before the list opens
+		rightUsed = startRight(event);
+		if (!rightUsed) return ($rightDown = false);
+		rightAt = { x: event.clientX, y: event.clientY };
+		clickTimer = window.setTimeout(() => {
+			clickTimer = undefined;
 			lastRight = undefined;
-			$namesHeld = onPhoto;
-			$rightHeldAt = new DOMRect(x, y);
-		}, NAMES_AFTER_MS);
+			$namesHeld = !!($viewedPhoto || $viewedVideo);
+		}, CLICK_MS);
 	}
 
 	function onRightRelease(event: PointerEvent) {
 		if (event.button !== 2) return;
 		const from = rightAt;
-		const wasClick = !!namesTimer;
+		const wasClick = !!clickTimer;
 		endRightPress();
 		if (!from || !wasClick) return;
-		if (onPhoto) $viewedPhoto = $viewedVideo = undefined;
+		if (inWholeFolder()) $viewedPhoto = undefined;
 		else if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > HOLD_MOVE) return;
-		onRightClick(event);
+		onRightClick(event, forShield);
 	}
 
 	function endRightPress() {
-		window.clearTimeout(namesTimer);
-		namesTimer = undefined;
+		window.clearTimeout(clickTimer);
+		clickTimer = undefined;
 		rightAt = undefined;
-		$namesHeld = false;
-		$rightHeldAt = $rightPressedAt = undefined;
+		$namesHeld = $rightDown = false;
 	}
 
-	// A long press on a touch screen sends a contextmenu event too, but opens a photo
+	// The list is not for what comes after it
+	$effect(() => {
+		void [$viewedPhoto?.id, $viewedVideo?.id, $galleryOpen, $wallOpen, $adminOpen];
+		untrack(() => ($menuAt = undefined));
+	});
+
+	// A long press on a touch screen sends a contextmenu event too, but opens a photo. Browsers send it when the right button is pressed or only when it is released.
 	let rightPress = false;
 
 	function onContextMenu(event: MouseEvent) {
-		if (offPress) return event.preventDefault(); // on a Mac, Control and a click
-		if (onPhoto) return event.preventDefault();
-		if (onScreen) {
-			// Without a shield, a click opens the menu of the browser, where that comes after letting go
-			if (rightAt || rightWasHeld || shieldReady()) event.preventDefault();
-			return;
-		}
+		if (offPress || rightUsed) return event.preventDefault(); // the first is for a Mac, with Control and a click
 		const isRight = rightPress;
 		rightPress = false;
-		if (!isRight || !($viewedPhoto || $viewedVideo || shieldReady())) return;
-		if ((event.target as Element).closest('[data-quick-settings], input')) return;
+		if (!isRight) return;
+		// Control and a click on a Mac
+		if (event.ctrlKey && startRight(event)) {
+			event.preventDefault();
+			if (inWholeFolder()) $viewedPhoto = undefined;
+			return onRightClick(event, forShield);
+		}
+		if (!shieldReady() || (event.target as Element).closest('[data-quick-settings], input')) return;
 		event.preventDefault();
-		if ($viewedPhoto) $viewedPhoto = undefined; // Control and a click on a Mac
-		else if ($viewedVideo) $viewedVideo = undefined;
 		onRightClick(event);
 	}
 

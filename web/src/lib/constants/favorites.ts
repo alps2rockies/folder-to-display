@@ -21,6 +21,7 @@ export const isEverything = (filter: string[] | undefined, config: ClientSetting
 	favoriteTypes(config).every(({ id }) => filter?.includes(id));
 
 export const HOLD_FOR_TYPES = 'Hold for all categories.';
+export const RIGHT_FOR_TYPES = 'Right click for all categories.'; // on a tile in the gallery
 
 /** What a click makes of a photo: the first of the top categories, then the others, and after the last one or any other type none */
 export function nextMark(mark: string, { favoriteTop = [] }: ClientSettingsDto) {

@@ -202,10 +202,10 @@ The app can't change your files unless you set this up. It then moves what you d
 
 - **An open photo or video:** press Delete or the trash can at the top right. There is no question, and the next one of the folder follows.
   The picture crumples into a paper ball and flies into the trash can. Devices that can't draw that, or are too slow, show it shrink into the trash can.
-- **With the right mouse button or a finger,** on an open photo or video: hold it still anywhere on the picture for a moment, move to **Delete photo** or **Delete video** in the list and let go.
+- **With a right click or a finger,** on an open photo or video: right click anywhere on the picture, or hold a finger still on it for a moment. Choose **Delete photo** or **Delete video** in the list. See [the right-click menu](#the-right-click-menu).
   For the folder of a photo, there is **Delete folder** with a mouse. With a finger, hold **Delete photo** for 2 seconds: it fills with red, and letting go while it fills deletes nothing.
   Only the folder asks first. The entries are below the categories of [favorites](#favorites), or above them when the list opens above the mouse or your finger. You can also lift your finger first and then tap an entry.
-- **In the slideshow and on the Picture Wall:** hold the right mouse button on a photo or a video, move to **Delete photo** or **Delete video** and let go. It always asks first, and there is nothing for
+- **In the slideshow and on the Picture Wall:** right click a photo or a video and choose **Delete photo** or **Delete video**. It always asks first, and there is nothing for
   whole folders there. Undo shows for 3 seconds after a photo.
 - **In the gallery:** press the trash can at the top right of a photo, video or folder. With a mouse, it shows when you point at the
   tile, and on a touch screen while the "i" is on.
@@ -300,7 +300,7 @@ this order. The one of the current mode is filled. The videos only have one if t
 | Pause and go on | Space, Up or Down. Outside the grid, also click in the middle | Swipe up or down. In the grid, hold one finger still for half a second |
 | Fewer or more photos | Scroll wheel, up for fewer, also with Ctrl. Pinch on a touchpad | Pinch, apart for fewer |
 | Open a photo | Click it (not in single view) | Tap it in the grid. In the split views, press and hold it |
-| Mark a photo as a [favorite](#favorites) or [delete it](#delete-photos-and-videos) | Hold the right button on it, move to an entry of the list and let go. The slideshow waits meanwhile, and the photo has an outline | Open it first |
+| Mark a photo as a [favorite](#favorites) or [delete it](#delete-photos-and-videos) | [Right click](#the-right-click-menu) it. The slideshow waits meanwhile, and the photo has an outline | Open it first |
 | Open the [filter menu](#filter-menu) | Magnifying glass at the top left, or Alt | Magnifying glass |
 | Open another [mode](#modes) or the quick settings | Buttons at the top right | The same |
 
@@ -375,9 +375,19 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 
 - The first two taps with two fingers also do what they always do, such as closing a large photo or going up a folder. Turning on the shield goes back to the top folder anyway. In the grid and on the wall, they open nothing. With one finger, the first tap opens a photo there, and the third one closes it.
 - The button in the filter menu does both, and so does the one on the opening picture. A double click on the opening picture turns it on, and so does the address `/shield`.
-- In the slideshow and on the Picture Wall, holding the right button opens a list instead. Letting go without moving the mouse closes it. A single right click does nothing there, or closes an open photo or video, and then a second one turns on the shield.
+- The first of two right clicks opens [the right-click menu](#the-right-click-menu) for a moment, and the second one closes it, and also an open photo or video.
 - The presses must come within half a second of each other. A shield flashes when it turns on, and a ring fills while you turn it off.
-- With only one photo source, counting those that are turned off, there is no shield. While none is marked as Default, right click and the back button work as usual in the browser.
+- With only one photo source, counting those that are turned off, there is no shield. While none is marked as Default, the back button works as usual in the browser, and so does a right click where there is no photo, video or folder in the gallery.
+
+### The right-click menu
+
+With a mouse, a right click on a photo or video opens a list at the mouse: in the slideshow, on the Picture Wall, in the gallery, and anywhere on an open photo or video. In the gallery, folders have it too.
+It has the categories of [favorites](#favorites), None, and what you may [delete](#delete-photos-and-videos).
+
+- **Choose at once:** keep the right button down, move to an entry and let go. Letting go beside the list closes it.
+- **Or click:** after a right click, the list stays open. Click an entry, or click beside it or press Escape to close it. After 30 seconds without input, it closes by itself. A right click on something else opens the list there.
+- In the gallery, it is only for the tile that you clicked, also if others are selected.
+- On a Mac, Control and a click does the same.
 
 ### Large view
 
@@ -387,10 +397,10 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 | Zoom, up to 8 times | Ctrl and scroll wheel, and without Ctrl once zoomed in, then drag | Pinch, or double tap a spot, then drag |
 | See all photos of the folder | Symbol with the small squares at the top | The same |
 | Back to all photos of the folder, for a photo that was chosen there | Click the photo | Tap the photo |
-| Close | X, click, right click, Escape, or four clicks of the wheel out with Ctrl | Tap beside the photo, or tap it for the buttons and press X. Tap with two fingers, or pinch together at normal size |
-| Mark as a [favorite](#favorites) | Symbol at the top. Or hold the right button anywhere, move to a category and let go | Symbol at the top. Or hold a finger still on the photo for half a second, then move to a category and let go, or lift it and tap one |
+| Close | X, click, Escape, or four clicks of the wheel out with Ctrl | Tap beside the photo, or tap it for the buttons and press X. Tap with two fingers, or pinch together at normal size |
+| Mark as a [favorite](#favorites) | Symbol at the top. Or [right click](#the-right-click-menu) anywhere | Symbol at the top. Or hold a finger still on the photo for half a second, then move to a category and let go, or lift it and tap one |
 | Show the photo's folder and the one above it | "i" at the top, or I. They also show while you hold the right button | "i" at the bottom right |
-| [Delete](#delete-photos-and-videos) | Trash can, or Delete. Or hold the right button anywhere, and let go on Delete photo or Delete folder | Trash can. Or hold a finger on the photo, and choose Delete photo. Hold that for 2 seconds for its folder |
+| [Delete](#delete-photos-and-videos) | Trash can, or Delete. Or [right click](#the-right-click-menu) anywhere, and choose Delete photo or Delete folder | Trash can. Or hold a finger on the photo, and choose Delete photo. Hold that for 2 seconds for its folder |
 | Film strip, once it is on | Move the mouse to the bottom, then scroll with the wheel and click a photo | Shows with the buttons. Swipe it and tap a photo |
 
 - **Play,** in the middle, goes through the same photos and starts over at the end. Hold it for half a second to choose the transition (fade, slide,
@@ -467,7 +477,7 @@ each time, with the same sources, shield and filter. The wall has no end: after 
 | Move | Drag, arrow keys, or two fingers on a touchpad | Drag with one finger |
 | Change the size, 10 to 1500 pixels | Scroll wheel, + and -, or the slider at the bottom right | Pinch, or the slider while the buttons show |
 | Open a photo | Click it | Tap it, or press and hold it |
-| Mark a photo or video as a [favorite](#favorites) or [delete it](#delete-photos-and-videos) | Hold the right button on it, move to an entry of the list and let go. The wall stands still meanwhile | Open it first |
+| Mark a photo or video as a [favorite](#favorites) or [delete it](#delete-photos-and-videos) | [Right click](#the-right-click-menu) it. The wall stands still meanwhile | Open it first |
 
 - On a touch screen, the buttons show after a tap along the top edge, after moving the wall or changing its size, and after closing a photo.
 - The size is that of the longer side of each frame. Each browser remembers it.
@@ -504,10 +514,10 @@ close the video. In a browser that doesn't offer this to pages, the button is hi
 | Up, Down | Volume |
 | M | Sound off or on |
 | I, or hold the right mouse button | Name of the file |
-| Hold the right mouse button, or a finger still on the video | Opens the list of [favorite](#favorites) categories at the mouse, with Delete video. Move to one and let go. A finger can also lift and then tap one |
+| [Right click](#the-right-click-menu), or hold a finger still on the video | Opens the list of [favorite](#favorites) categories, with Delete video. A finger can move to one and let go, or lift and then tap one |
 | Page Up, Page Down | Previous or next video |
 | Delete | [Delete the video](#delete-photos-and-videos) |
-| Escape, right click, Back | Close |
+| Escape, Back | Close |
 
 **Which files play** depends on what is inside, because they are sent as they are. H.264 plays nearly everywhere. HEVC (H.265), which iPhones often record, plays in Safari,
 in Chrome on Mac and Android, and on Windows only with the right hardware. A video that this device can't play is grey with a crossed-out symbol. MKV and AVI files are not listed.
@@ -524,10 +534,9 @@ There you also choose which categories are in use, their order, and up to four *
 - **In the gallery,** press the symbol at the top left of a tile. Each press goes to the next top category, and after the last one to none.
   On something with another category, a press removes the mark.
 - **On an open photo or video,** press the symbol at the top. It works in the same way.
-- **All categories in a list:** hold the symbol for half a second, on an open photo or video or on a tile in the gallery. Choose a category, or None to
+- **All categories in a list:** hold the symbol for half a second, on an open photo or video. On a tile in the gallery, right click it, or hold the symbol with a finger. Choose a category, or None to
   remove the mark.
-- **Without a second click:** hold the symbol, move to a category and let go. With a mouse, on an open photo or video, you can hold the right button anywhere on the picture
-  instead, and in the slideshow and on the Picture Wall on a photo. On a touch screen, hold a finger still on an open photo or video. Letting go beside the list changes nothing.
+- **Without a second click:** hold the symbol, move to a category and let go. With a mouse, use [the right-click menu](#the-right-click-menu). On a touch screen, hold a finger still on an open photo or video. Letting go beside the list changes nothing.
 - **The folder of a photo or video:** in the list of an open photo or video or of a tile, hold a category for 2 seconds, or rest on it while you still hold the button. It fills with its color, and then asks whether to mark the folder as
   that. Hold None, or the category that the folder already is, to remove its mark. Undo shows for 10 seconds. The folder gets one mark, which counts for everything in it,
   also in folders inside and for what you add later. The photos keep marks of their own, and their symbols don't change. Letting go early or moving your finger does nothing.

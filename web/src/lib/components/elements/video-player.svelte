@@ -25,7 +25,7 @@
 	import { readable } from '$lib/hooks/readable';
 	import { galleryState, onStep } from '$lib/hooks/galleryHistory';
 	import { configStore } from '$lib/stores/config.store';
-	import { chosenFound, folderQuestionOpen, rightHeldAt, galleryAmong, galleryOpen, markChanged, markChoice, namesHeld, searchOpen, videoControls, videoPlace, videoPlaying, videosLeaving, viewedVideo, type HeldOn, type ViewedVideo } from '$lib/stores/viewer.store';
+	import { chosenFound, folderQuestionOpen, menuAt, galleryAmong, galleryOpen, markChanged, markChoice, namesHeld, searchOpen, videoControls, videoPlace, videoPlaying, videosLeaving, viewedVideo, type HeldOn, type ViewedVideo } from '$lib/stores/viewer.store';
 
 	const CONTROLS_MS = 2500; // without any movement of the mouse
 	const TOUCH_CONTROLS_MS = 3500; // after a tap
@@ -189,7 +189,7 @@
 			say((err as Error).message);
 		}
 	}
-	// Holding the symbol opens the list of types, and so does holding the right button anywhere
+	// Holding the symbol opens the list of types, and so does a right click anywhere
 	function chooseMark(at = document.getElementById('favorite-video')?.getBoundingClientRect(), heldOn: HeldOn = 'symbol') {
 		if (!$viewedVideo || !at || mark === undefined || $markChoice || $folderQuestionOpen) return;
 		const onchoose = (type: string) => {
@@ -200,8 +200,12 @@
 		$markChoice = { at, heldOn, mark, photo: $viewedVideo.id, video: true, onchoose, deletes };
 	}
 	$effect(() => {
-		const at = $rightHeldAt;
-		if (at) untrack(() => chooseMark(at, 'picture'));
+		const at = $menuAt;
+		if (!at || !$viewedVideo || mark === undefined) return; // it can still be loading
+		untrack(() => {
+			chooseMark(at, 'picture');
+			$menuAt = undefined;
+		});
 	});
 	const changeMark = () => setMark(nextMark(mark ?? '', $configStore));
 
