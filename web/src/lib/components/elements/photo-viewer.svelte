@@ -22,7 +22,7 @@
 	import { galleryState, onStep } from '$lib/hooks/galleryHistory';
 	import { playPhotos } from '$lib/constants/icons';
 	import { NEXT_TAP_DISTANCE, NEXT_TAP_MS, TWO_FINGERS_MOVE, TWO_FINGERS_MS } from '$lib/constants/taps';
-	import { FolderGrid, pictureAt } from '$lib/constants/folder';
+	import { FolderGrid, pictureAt, type FolderPlace } from '$lib/constants/folder';
 	import type { View } from '$lib/components/wall-page/wall-images';
 	import { isNear, isNearTop } from '$lib/constants/near';
 	import { pickPlay, PLAY_MS, playDelays, playedMove, playFrames, playTransitions, wander, WHOLE, type PlayKind } from '$lib/constants/play';
@@ -30,7 +30,7 @@
 	import { configStore } from '$lib/stores/config.store';
 	import { authSecretStore, clientIdentifierStore, filmStripStore, playDelayStore, playKenBurnsStore, playTransitionStore } from '$lib/stores/persist.store';
 	import { shieldPending } from '$lib/stores/shield.store';
-	import { adminOpen, chosenFound, deleteProblem, deletingMany, fileWanted, folderQuestionOpen, folderViewOpen, galleryAmong, galleryOpen, markChanged, markChoice, menuButtonShown, namesHeld, playingPhotos, removedPhotos, rightHeldAt, searchOpen, stripLift, thirdTwoFingerTap, videoControls, videoPlace, videosLeaving, viewedPhoto, viewedVideo, wallOpen, wallPhotos, wheelTaken, type DeleteEntry, type Found, type HeldOn, type ViewedPhoto } from '$lib/stores/viewer.store';
+	import { adminOpen, chosenAt, chosenFound, deleteProblem, deletingMany, fileWanted, folderQuestionOpen, folderViewOpen, galleryAmong, galleryOpen, markChanged, markChoice, menuButtonShown, namesHeld, playingPhotos, removedPhotos, rightHeldAt, searchOpen, stripLift, thirdTwoFingerTap, videoControls, videoPlace, videosLeaving, viewedPhoto, viewedVideo, wallOpen, wallPhotos, wheelTaken, type DeleteEntry, type Found, type HeldOn, type ViewedPhoto } from '$lib/stores/viewer.store';
 
 	const LONG_PRESS_MS = 500;
 	const TOP_STRIP = 3.5; // in rem, with the buttons of the slideshow and the wall
@@ -243,7 +243,7 @@
 		preview = undefined;
 		failed = false;
 		trash.clear();
-		growFrom = undefined;
+		growFrom = $chosenAt = undefined;
 		busy = canDelete = controls = others = tabbed = onControl = false;
 		folder = parent = folderId = '';
 		spot = undefined;
@@ -341,6 +341,7 @@
 
 	function close() {
 		closeFolder();
+		$chosenAt = undefined;
 		const copy = wantedCopy;
 		wantedCopy = '';
 		if (copy) window.setTimeout(() => URL.revokeObjectURL(copy), 1000); // it still fades out
@@ -943,7 +944,8 @@
 			const density = Math.min(SHARPEST, window.devicePixelRatio || 1);
 			const start: View = { x: 0, y: 0, size: 1, width, height, density };
 			const grid = new FolderGrid(ids, settings, start);
-			grid.open(start, settings, photo.id);
+			if ($chosenAt) grid.reopen(start, settings, photo.id, $chosenAt);
+			else grid.open(start, settings, photo.id);
 			const { column, row } = grid.placeOf(photo.id);
 			growFrom = pictureAt(start, { ...settings, keepTop: false }, column, row, photo.ratio);
 			if (zoom > 1) glideTo(1, { x: width / 2, y: height / 2 });
@@ -960,7 +962,8 @@
 	}
 
 	/** Back to the photo that was open */
-	function leaveFolder(from: ViewedPhoto['from']) {
+	function leaveFolder(from: ViewedPhoto['from'], place = $chosenAt) {
+		$chosenAt = place;
 		growFrom = from;
 		openedAt = performance.now();
 		closable = false;
@@ -969,7 +972,7 @@
 		if (isTouchDevice) showControls();
 	}
 
-	async function pickInFolder({ id, src, ratio, from }: Pick<ViewedPhoto, 'id' | 'from'> & Partial<ViewedPhoto>) {
+	async function pickInFolder({ id, src, ratio, from }: Pick<ViewedPhoto, 'id' | 'from'> & Partial<ViewedPhoto>, place: FolderPlace) {
 		const before = wholeFolder;
 		if (!before || choosing) return;
 		let copy = '';
@@ -996,6 +999,7 @@
 		original = undefined;
 		closeFolder();
 		open({ id, src, ratio, from });
+		$chosenAt = place;
 		wantedCopy = copy;
 	}
 
@@ -1422,7 +1426,10 @@
 		if (event.detail > 1 && justOpened()) return;
 		if (!closable || gestured) return;
 		const onPhoto = (event.target as Element).tagName === 'IMG';
-		if (press.type === 'touch' && !controlsAtPress && onPhoto) showControls();
+		if (onPhoto && $chosenAt && !(press.type === 'touch' && zoom > 1)) {
+			if (press.type === 'touch') tapTimer = window.setTimeout(openFolder, DOUBLE_TAP_MS);
+			else openFolder();
+		} else if (press.type === 'touch' && !controlsAtPress && onPhoto) showControls();
 		else if (press.type === 'touch' && onPhoto) tapTimer = window.setTimeout(hideControls, DOUBLE_TAP_MS);
 		else close();
 	}
@@ -1567,14 +1574,16 @@
 	const invisible = $derived(hidden || $shieldPending !== undefined);
 
 	// The film strip shows while the mouse is at the bottom, and on touch screens with the buttons
-	const STRIP = isTouchDevice ? 4.25 : 6; // its height in rem. With a mouse, it ends below the line with Undo.
+	const STRIP = isTouchDevice ? 5.7 : 8; // its height in rem
 	let spot: Spot | undefined = $state.raw();
 	const filmStrip = $derived($filmStripStore === 'on');
 	const stripShown = $derived(
 		filmStrip && !wholeFolder && others && controls && !dragging && !invisible && (!pointer || pointer.y > height - STRIP * rem)
 	);
-	// What else is at the bottom of a touch screen moves up
-	const lift = $derived(stripShown && isTouchDevice ? STRIP : 0);
+	// What else is at the bottom of a touch screen moves up. With a mouse, the line with Undo is always above
+	// the place of the strip, or it would move away from the mouse.
+	const LINE = 6; // in rem, how much room is below it
+	const lift = $derived(isTouchDevice ? (stripShown ? STRIP : 0) : filmStrip && others && !wholeFolder ? STRIP - LINE : 0);
 	$effect(() => {
 		$stripLift = $viewedPhoto ? lift : 0;
 	});
@@ -1820,7 +1829,7 @@
 		window.addEventListener('click', onPhotoClick);
 		const stopSteps = onStep(() => {
 			if (wholeFolder && !galleryState().photo) return folderView?.leave();
-			if ($viewedPhoto && ($galleryOpen || $wallOpen || $chosenFound) && !galleryState().photo) close();
+			if ($viewedPhoto && ($galleryOpen || $wallOpen || $chosenAt || $chosenFound) && !galleryState().photo) close();
 		});
 		return () => {
 			for (const name of inputs) window.removeEventListener(name, onInput, true);

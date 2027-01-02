@@ -68,7 +68,7 @@
 
 	// Only the types that something here has are listed
 	const videosHere = $derived($galleryOpen && $videosOpen);
-	const bothHere = $derived(forWall && (videosWanted ?? !!$configStore.wallVideos)); // on the picture wall
+	const bothHere = $derived(forWall && (videosWanted ?? !!$configStore.wallVideos)); // on the Picture Wall
 	const place = $derived(`${videosHere} ${bothHere} ${shield} ${$configStore.defaultSource} ${$configStore.defaultVideoSource} ${$configStore.photoSources} ${$configStore.videoSources}`);
 	let there: { place: string; types: string[] } | undefined = $state.raw();
 	const typesThere = $derived(there?.place === place ? there.types : undefined);
@@ -338,7 +338,7 @@
 	const files = (number: number, videos = false) =>
 		`${number.toLocaleString()} ${videos ? 'video' : 'file'}${number === 1 ? '' : 's'}`;
 
-	/** Videos can be large, so it shows how much of them is copied */
+	/** Videos can be large, so it shows how much of them is done */
 	const progress = ({ done, failed, total, videos, size, copied }: api.Job) => {
 		const percent = `${Math.min(99, Math.floor((100 * copied) / (size || 1)))}%`;
 		if (videos && total === 1) return percent;
@@ -899,9 +899,9 @@
 				{#if !names}
 					All are off, so everything shows on this screen.
 				{:else if $galleryOpen}
-					{everywhere ? 'Shows what is marked in all folders.' : 'Shows what is marked on the open page.'} The slideshow and the picture wall use the same types.
+					{everywhere ? 'Shows what is marked in all folders.' : 'Shows what is marked on the open page.'} The slideshow and the Picture Wall use the same types.
 				{:else}
-					Only what is marked with these shows here, in the folders and {$wallOpen ? 'in the slideshow' : 'on the picture wall'}.
+					Only what is marked with these shows here, in the folders and {$wallOpen ? 'in the slideshow' : 'on the Picture Wall'}.
 				{/if}
 			</p>
 			{#if filterProblem}<p role="alert" class="mt-2 text-sm font-semibold">{filterProblem}</p>{/if}

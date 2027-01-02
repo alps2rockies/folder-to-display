@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Alpvio: serves the ImmichFrame slideshow UI from a folder tree (GPL-3.0)."""
-import argparse, errno, hashlib, hmac, io, json, math, mimetypes, os, random, re, secrets, shutil, sqlite3, stat, struct, subprocess, sys, threading, time, unicodedata, uuid, zlib
+import argparse, ctypes, errno, hashlib, hmac, io, itertools, json, math, mimetypes, os, random, re, secrets, shutil, sqlite3, stat, struct, subprocess, sys, threading, time, unicodedata, uuid, zlib
 from collections import Counter, OrderedDict
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection, HTTPException
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
@@ -18,6 +18,8 @@ PROGRESS_SECONDS = 10  # between the lines in the log during the first scan
 OLD_PHOTOS = Path("/photos")  # where the container read photos before there were sources
 HERE = Path(__file__).resolve().parent
 WEB = HERE / "web" / "build"
+RENAME = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)  # can rename without replacing. Not on every system.
+AT_FDCWD = -100
 
 DEFAULTS = {
     "photoTime": 20, "fadeTime": 1, "transition": "fade", "gridSpeed": 4, "layout": "splitview",
@@ -28,7 +30,7 @@ DEFAULTS = {
     "gridWideCells": True, "accent": "contrast",
     "keepAwake": True, "openIn": "slideshow", "gallerySize": 8, "galleryNames": True, "wallSize": 160, "wallVideos": False, "wallMotion": False, "favoritesFlat": False, "folderOrder": "name",
     "favoriteTypes": ["favorite", "jewelry", "landscape", "transportation"], "favoriteOrder": [], "favoriteFilter": [],
-    "cacheLimit": 0, "maxImageSize": 2560, "rescanSeconds": 300, "photosProcessed": 4,
+    "cacheLimit": 0, "maxImageSize": 2560, "rescanMode": "every", "rescanSeconds": 3600, "rescanAt": "03:00", "photosProcessed": 4,
     "sourcesOff": [], "defaultSource": "", "destructive": False,
     "videoSourcesOff": [], "defaultVideoSource": "",
     "sourcesHidden": [], "videoSourcesHidden": [],  # by the filter menu, which only has those that are on
@@ -41,7 +43,6 @@ FIXED = {"showClock": False, "showImageDesc": False, "showPeopleDesc": False,
 class Library:
     """The photos of all sources. Each source is a folder tree with a name, and can be turned off."""
     WORD, EXTENSIONS, TOP = "photo", EXTENSIONS, "Photo Folders"  # TOP is the name of the first page of the gallery
-    TRASH = ""  # where they go in the folder for deleted media
     NEEDS_ONE = True  # at least one source stays on
 
     def __init__(self, folders, parent, rescan_seconds, off, hidden, default, trash, favorites=None):
@@ -59,6 +60,7 @@ class Library:
         self.reported = set()  # folders that can't be read, to log each only once
         self.roots = {}  # name: folder
         self.trash = trash
+        trash.libraries[self.WORD] = self
         self.favorites = favorites or Favorites()
         self.types = FAVORITE_TYPES[:1]  # of favorites that are in use, chosen on the admin page
         self.dates, self.order = None, "name"  # the Dates of the files, and how photos are sorted in folders, as in CHOICES
@@ -775,8 +777,6 @@ class Library:
 
         The folders are read from disk, so that files that the app doesn't show are known before.
         """
-        if self.trash.problem():
-            raise ValueError(self.trash.problem())
         chosen = []  # (source, path inside it, whether it is a folder)
         with self.lock:
             names = [self.default] if default_only else [x for x in self.sources if x not in self.off]
@@ -807,7 +807,7 @@ class Library:
             for folder, dirs, names in os.walk(os.path.join(root, inside), onerror=self.cant_plan):
                 at = os.path.relpath(folder, root)
                 links = [x for x in dirs if os.path.islink(os.path.join(folder, x))]  # they can't be moved, but have to be told
-                dirs[:] = [x for x in dirs if x != self.trash.LEFTOVER_FOLDER and x not in links]
+                dirs[:] = [x for x in dirs if x not in (self.trash.LEFTOVER_FOLDER, self.trash.FOLDER) and x not in links]
                 inner += len(dirs)
                 visible = not any(x.startswith((".", "@")) for x in at.split(os.sep))
                 for name in names + links:
@@ -912,9 +912,9 @@ class Library:
         """Does it with one file after the other, and keeps the lists of photos up to date meanwhile."""
         moves, noted, in_a_row = [], time.time(), 0
 
-        def watch(count):
+        def watch(count, done=False):
             job["copied"] += count
-            if job["stop"]:
+            if job["stop"] and not done:
                 raise Stopped("Stopped")
         try:
             for file in files:
@@ -954,13 +954,13 @@ class Library:
             raise ValueError("Too much has changed since the question. Please try again.")
         source, root = plan["source"], self.roots[plan["source"]]
         item = {"id": secrets.token_hex(8), "photo": "", "source": source, "inside": plan["inside"], "name": plan["label"],
-                "copy": "", "version": "", "count": 0, "folders": plan["folders"], "tidy": True, **({"video": True} if self.WORD == "video" else {})}
+                "copy": "", "version": "", "count": 0, "folders": plan["folders"], "here": True, "tidy": True, **({"video": True} if self.WORD == "video" else {})}
 
         def move(file):
             inside, shown, version = file
             path = os.path.join(root, inside)
             key = self.photo_id(f"{source}/{inside.replace(os.sep, '/')}") if shown else ""
-            moved = {"photo": key, **self.trash.move(path, source, root, version, self.TRASH)}
+            moved = {"photo": key, **self.trash.move(path, source, root, version)}
             self.trash.add_to(item, moved)
             ondeleted(Path(path), version)
             return key, None
@@ -1096,7 +1096,7 @@ class Library:
         return not (types and self.expects_favorites(default_only, types))
 
     def playing(self, default_only, types):
-        """The ids of all photos that the slideshow plays, for the picture wall."""
+        """The ids of all photos that the slideshow plays, for the Picture Wall."""
         if not self.refresh_and_check(default_only, types):
             return []
         favorites = self.playable_favorites(default_only, types) if types else None
@@ -1120,7 +1120,6 @@ class Library:
 class Videos(Library):
     """The videos of their own sources. They are only in the gallery. Their folders can't be deleted."""
     WORD, EXTENSIONS, TOP = "video", VIDEO_EXTENSIONS, "Video Folders"
-    TRASH = "Videos"
     NEEDS_ONE = False
 
     def __init__(self, parent, rescan_seconds, off, hidden, default, photos, favorites):
@@ -1143,7 +1142,7 @@ class Videos(Library):
             self.scan_soon()
 
     def on_wall(self, default_only):
-        """The ids of all videos for the picture wall"""
+        """The ids of all videos for the Picture Wall"""
         self.refresh()
         with self.lock:
             return list(self.default_ids if default_only else self.ids)
@@ -1370,13 +1369,18 @@ def size_in(version):
 
 
 class Trash:
-    """The folder for deleted media. Nothing in here ever removes a photo that wasn't copied there first."""
-    MOUNT = Path("/deleted")  # in the container
+    """The hidden folder for deleted media in each source, so that files only have to be renamed.
+
+    Earlier versions copied them to one folder outside of the sources. Those can still be put back from there.
+    Nothing in here ever removes a photo that wasn't moved or copied there first.
+    """
+    FOLDER = ".alpvio-trash"  # sources are never searched in folders that start with a dot
     LEFTOVERS = ("thumbs.db", "desktop.ini", ".ds_store")  # and "._" files, which computers make by themselves
     LEFTOVER_FOLDER = "@eaDir"
 
     def __init__(self, folder, list_path):
-        self.folder, self.list_path = folder, list_path
+        self.folder, self.list_path = folder, list_path  # folder: the one of earlier versions, or None
+        self.libraries = {}  # photo or video: its Library
         self.records = list_path.with_name("deleted-together")  # a file for each entry of many files, with a line for each of them
         self.items = []  # the last deleted media, newest first
         self.watch = None  # called with the number of bytes while a file is copied and compared, and can stop that
@@ -1458,9 +1462,19 @@ class Trash:
         self.items = [item, *self.items][:LISTED]
         self.save()
 
+    def place(self, item, root=None):
+        """The trash folder that this deleted photo is in, or None if that isn't known. `root` is its source."""
+        if not item.get("here"):
+            return os.path.realpath(self.folder) if self.folder else None
+        root = root or self.libraries["video" if item.get("video") else "photo"].roots.get(item["source"])
+        return os.path.join(os.path.realpath(root), self.FOLDER) if root else None
+
     def file(self, item):
-        """The copy of a deleted photo, or None if it was removed or replaced by hand."""
-        path = os.path.join(os.path.realpath(self.folder), item["copy"])
+        """The path of a deleted photo, or None if it was removed or replaced by hand."""
+        place = self.place(item)
+        if not place:
+            return None
+        path = os.path.join(place, item["copy"])
         try:
             if os.path.realpath(path) == path and stat.S_ISREG(os.lstat(path).st_mode) and version_of(path) == item["version"]:
                 return path
@@ -1470,51 +1484,45 @@ class Trash:
 
     def listing(self, only=None):
         """Those that can still be put back. A shielded screen only gets the default sources, of photos and of videos."""
-        if self.problem():
-            return []
+        def is_there(item):
+            return os.path.isdir(self.place(item) or "") if "count" in item else self.file(item)
         return [item for item in list(self.items)
-                if (not only or item["source"] == only[item.get("video", False)]) and ("count" in item or self.file(item))]
+                if (not only or item["source"] == only[item.get("video", False)]) and is_there(item)]
 
     def find(self, name, only):
         item = next((x for x in self.listing(only) if x["id"] == name), None)
         if not item:
-            raise ValueError(self.problem() or "That photo isn't in the folder for deleted media anymore")
+            raise ValueError("That photo isn't in the trash folder anymore")
         return item
 
     def problem(self):
         """Why nothing can be deleted, or an empty text."""
-        if not self.folder:
-            return "No folder for deleted media is set."
-        if not os.path.isdir(self.folder) or (self.folder == self.MOUNT and not self.is_mounted()):
-            return ("Add a path for deleted media to the container first, with the container path /deleted "
-                    "and Read/Write access.")
-        if not os.access(self.folder, os.W_OK | os.X_OK):
-            return "The app can't write to the folder for deleted media. Set it to Read/Write, and check its permissions."
+        roots = [root for library in self.libraries.values() for root in library.roots.values()]
+        if roots and all(self.is_read_only(root) for root in roots):
+            return "All sources are read-only. To delete in one, set its path to Read/Write in the container's settings."
         return ""
 
-    def is_mounted(self):
-        """Without a mount, the photos would be lost with the container at the next update."""
+    @staticmethod
+    def is_read_only(folder):
         try:
-            with open("/proc/self/mountinfo") as mounts:
-                return any(line.split()[4] == str(self.folder) for line in mounts)
+            return bool(os.statvfs(folder).f_flag & os.ST_RDONLY)
         except OSError:
-            return os.path.ismount(self.folder)
+            return True  # it isn't there
 
     def clean_up(self):
         """Removes copies of videos that weren't finished when the server was stopped. Their originals are still in place."""
-        for folder, _, names in os.walk(os.path.join(self.folder, Videos.TRASH)) if self.folder and not self.problem() else ():
-            for name in names:
-                if re.fullmatch(r"\.[0-9a-f]{16}\.partial", name):
-                    try:
-                        os.unlink(os.path.join(folder, name))
-                    except OSError as error:
-                        print(f"Can't remove an unfinished copy: {error}")
+        places = [os.path.join(root, self.FOLDER) for root in self.libraries["video"].find_folders().values()]
+        for place in places + ([os.path.join(self.folder, "Videos")] if self.folder else []):
+            for folder, _, names in os.walk(place):
+                for name in names:
+                    if re.fullmatch(r"\.[0-9a-f]{16}\.partial", name):
+                        try:
+                            os.unlink(os.path.join(folder, name))
+                        except OSError as error:
+                            print(f"Can't remove an unfinished copy: {error}")
 
-    def move(self, path, source, root, version, into=""):
-        """Returns where the photo was and where its copy is now."""
-        problem = self.problem()
-        if problem:
-            raise ValueError(problem)
+    def move(self, path, source, root, version):
+        """Returns where the photo was and where it is now."""
         folder, name = os.path.split(path)
         real_root = os.path.realpath(root)
         inside = os.path.relpath(folder, root)
@@ -1531,14 +1539,14 @@ class Trash:
                 raise ValueError(f"The source {source} is read-only. To delete photos in it, set its path to Read/Write in the container's settings.")
             if not os.access(real, os.W_OK | os.X_OK):
                 raise ValueError("The app has no permission to remove photos from that folder")
-            copy = self.copy_and_remove(place, name, os.path.join(into, source), inside, version)
+            copy = self.take(place, name, real_root, inside, version)
         finally:
             os.close(place)
         return {"id": secrets.token_hex(8), "source": source, "inside": "" if inside == "." else inside, "name": name,
-                "copy": os.path.relpath(copy, os.path.realpath(self.folder)), "version": version_of(copy), "tidy": True}
+                "copy": os.path.relpath(copy, os.path.join(real_root, self.FOLDER)), "version": version_of(copy), "here": True, "tidy": True}
 
-    def copy_and_remove(self, place, name, source, inside, version):
-        """`place` is the open folder of the photo, so that it can't be swapped meanwhile."""
+    def take(self, place, name, root, inside, version):
+        """Moves a photo to the trash folder of its source. `place` is its open folder, so that it can't be swapped meanwhile."""
         try:
             original = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=place)
         except FileNotFoundError:
@@ -1553,7 +1561,16 @@ class Trash:
                 raise ValueError("That isn't a normal file")
             if version != f"{before.st_mtime_ns}-{before.st_size}":
                 raise ValueError("That photo has changed since you opened it, so it was not deleted")
-            target = self.make_folder(os.path.realpath(self.folder), os.path.join(source, inside), made)
+            try:
+                target = self.make_folder(root, os.path.join(self.FOLDER, inside), made)
+            except PermissionError:
+                raise ValueError(f"The app has no permission to make the trash folder {self.FOLDER} in that source")
+            moved = self.rename_to_free_name(name, target, place)
+            if moved:
+                if self.watch:
+                    self.watch(before.st_size, done=True)
+                return moved
+            # A folder in the source can be on another disk or a mount of its own. Then the file has to be copied.
             temp = os.path.join(target, f".{secrets.token_hex(8)}.partial")
             self.copy(original, temp, before)
             final = self.free_name(target, name)
@@ -1567,16 +1584,44 @@ class Trash:
             return final
         except (OSError, ValueError) as error:
             if final and not temp and not self.is_there(name, place):
-                raise ValueError("The original is gone, so its copy stays in the folder for deleted media")
+                raise ValueError("The original is gone, so its copy stays in the trash folder")
             self.take_back((temp, final), made)
             if isinstance(error, ValueError):
                 raise
             print(f"Could not delete a photo: {error}")
             if error.errno in (errno.ENOSPC, errno.EDQUOT):
-                raise NoSpace("There is no space left in the folder for deleted media. The photo was not deleted.")
+                raise NoSpace("There is no space left for the trash folder. The photo was not deleted.")
             raise ValueError(f"The photo was not deleted: {error.strerror}")
         finally:
             os.close(original)
+
+    @classmethod
+    def rename_to_free_name(cls, name, folder, place):
+        """Returns the new path, or None if it is on another disk."""
+        for path in cls.names_for(folder, name):
+            try:
+                return path if cls.rename(name, path, place) else None
+            except FileExistsError:
+                pass
+
+    @staticmethod
+    def rename(old, new, place=None):
+        """Never replaces a file, but raises FileExistsError. Returns False if the new path is on another disk."""
+        if os.path.lexists(new):
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), new)
+        try:
+            # Also not one that was made since then, where the system and the disk can do that
+            if RENAME and RENAME(AT_FDCWD if place is None else place, os.fsencode(old), AT_FDCWD, os.fsencode(new), 1) == 0:
+                return True
+            error = ctypes.get_errno() if RENAME else errno.ENOSYS
+            if error not in (errno.ENOSYS, errno.EINVAL, errno.ENOTSUP):
+                raise OSError(error, os.strerror(error), new)
+            os.rename(old, new, src_dir_fd=place)
+            return True
+        except OSError as error:
+            if error.errno == errno.EXDEV:
+                return False
+            raise
 
     @staticmethod
     def is_there(name, place):
@@ -1631,18 +1676,23 @@ class Trash:
         self.restore_file(item, root, forget)
 
     def restore_file(self, item, root, ondone):
-        """Puts a deleted file back. Its copy is only removed after the file was compared."""
-        root, trash = os.path.realpath(root), os.path.realpath(self.folder)
+        """Puts a deleted file back. If it has to be copied, the one in the trash is only removed after they were compared."""
+        gone = "That photo can't be read in the trash folder"
+        root, trash = os.path.realpath(root), self.place(item, root)
+        if not trash:
+            raise ValueError(gone)
         path = os.path.join(trash, item["copy"])
         try:
+            if os.path.realpath(path) != path:
+                raise ValueError(gone)
             original = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         except OSError:
-            raise ValueError("That photo can't be read in the folder for deleted media")
+            raise ValueError(gone)
         made, temp, final = [], None, None
         try:
             info = os.fstat(original)
             if item["version"] != f"{info.st_mtime_ns}-{info.st_size}":
-                raise ValueError("That photo has changed in the folder for deleted media, so it was not put back")
+                raise ValueError("That photo has changed in the trash folder, so it was not put back")
             if os.statvfs(root).f_flag & os.ST_RDONLY:
                 raise ValueError(f"The source {item['source']} is read-only now, so the photo can't be put back")
             folder = self.make_folder(root, item["inside"] or ".", made)
@@ -1650,16 +1700,23 @@ class Trash:
             taken = "Another file has the name of that photo now, so it was not put back"
             if os.path.lexists(wanted):
                 raise ValueError(taken)
-            temp = os.path.join(folder, f".{secrets.token_hex(8)}.partial")
-            self.copy(original, temp, info)
-            try:  # takes the name, so that nothing there is ever replaced
-                os.close(os.open(wanted, os.O_WRONLY | os.O_CREAT | os.O_EXCL))
+            try:
+                renamed = self.rename(path, wanted)
+                if not renamed:
+                    temp = os.path.join(folder, f".{secrets.token_hex(8)}.partial")
+                    self.copy(original, temp, info)
+                    # Takes the name, so that nothing there is ever replaced
+                    os.close(os.open(wanted, os.O_WRONLY | os.O_CREAT | os.O_EXCL))
             except FileExistsError:
                 raise ValueError(taken)
-            final = wanted
-            os.replace(temp, final)
-            temp = None
-            self.sync_folder(folder)
+            if renamed:
+                if self.watch:
+                    self.watch(info.st_size, done=True)
+            else:
+                final = wanted
+                os.replace(temp, final)
+                temp = None
+                self.sync_folder(folder)
         except (OSError, ValueError) as error:
             self.take_back((temp, final), made)
             if isinstance(error, ValueError):
@@ -1674,9 +1731,10 @@ class Trash:
             os.close(original)
         ondone()
         try:
-            os.unlink(path)
-            above = os.path.dirname(path)
-            while above != trash and above.startswith(trash.rstrip(os.sep) + os.sep):
+            if not renamed:
+                os.unlink(path)
+            above, last = os.path.dirname(path), root if item.get("here") else trash
+            while above != last and above.startswith(last.rstrip(os.sep) + os.sep):
                 os.rmdir(above)  # fails if anything is in it
                 above = os.path.dirname(above)
         except OSError as error:
@@ -1709,17 +1767,22 @@ class Trash:
             pass
 
     @staticmethod
-    def free_name(folder, name):
-        """Takes the name by making an empty file, so that nothing there is ever replaced."""
+    def names_for(folder, name):
+        """Paths with this name, and then with a number, to take the first one that is free."""
         start, end = os.path.splitext(name)
-        number = 1
-        while True:
-            path = os.path.join(folder, name if number == 1 else f"{start} ({number}){end}")
+        yield os.path.join(folder, name)
+        for number in itertools.count(2):
+            yield os.path.join(folder, f"{start} ({number}){end}")
+
+    @classmethod
+    def free_name(cls, folder, name):
+        """Takes the name by making an empty file, so that nothing there is ever replaced."""
+        for path in cls.names_for(folder, name):
             try:
                 os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL))
                 return path
             except FileExistsError:
-                number += 1
+                pass
 
     @staticmethod
     def sync_folder(folder):
@@ -1825,7 +1888,7 @@ class Cache:
         self.folder, self.limit = folder, limit
         self.items, self.size = OrderedDict(), 0  # name: (bytes, time of last use on disk)
         self.resizing = 0  # copies being made now, for the message on the screens
-        self.tiles = 0  # bytes that the tiny copies for the picture wall take of the limit
+        self.tiles = 0  # bytes that the tiny copies for the Picture Wall take of the limit
         self.lock = threading.Lock()
         folder.mkdir(parents=True, exist_ok=True)
         for file in folder.glob("*.tmp"):  # left by an interrupted write
@@ -2000,7 +2063,7 @@ def make_copies(path, sizes, cache, slots):
 
 
 class Tiles:
-    """Tiny copies of photos for the picture wall, which shows thousands at once. They are all in one file, and a
+    """Tiny copies of photos for the Picture Wall, which shows thousands at once. They are all in one file, and a
     screen gets many of them as one image. Those made longest ago are deleted first."""
     SIZE, SMALLEST = 128, 16  # longest edge of the copies that are kept. The others are made from the larger one.
     SIZES = (SMALLEST, 32, 64, SIZE)
@@ -2145,7 +2208,7 @@ class Tiles:
                         self.make(path)
             except Exception as error:
                 failed = True
-                print(f"Skipping {path} on the picture wall: {error}")
+                print(f"Skipping {path} on the Picture Wall: {error}")
             with self.changed:
                 self.making.discard(key)
                 if failed:
@@ -2441,20 +2504,21 @@ NUMBERS = {"gridSpeed": (1, 500), "photoTime": (1, 3600), "fadeTime": (0, 5), "p
            "interval": (1, 3600), "transitionDuration": (0, 5), "gridInterval": (0.1, 5), "gridChangeCount": (1, 30),
            "gridColumns": (1, 20), "gridRows": (1, 20), "gridSize": (1, 22), "gallerySize": (2, 24), "wallSize": (10, 1500),
            "borderSize": (0, 40), "accentColor": (0, 35), "cacheLimit": (0, 1000),
-           "maxImageSize": (256, 7680), "rescanSeconds": (10, 86400), "photosProcessed": (4, 10)}
+           "maxImageSize": (256, 7680), "rescanSeconds": (10, 604800), "photosProcessed": (4, 10)}
 INTEGERS = ("gallerySize", "wallSize", "gridSpeed", "photosAtOnce", "gridColumns", "gridRows", "gridSize", "gridChangeCount", "borderSize", "accentColor", "maxImageSize",
             "rescanSeconds", "photosProcessed")
 TENTHS = ("photoTime", "fadeTime", "transitionDuration", "gridInterval", "cacheLimit")
 AUTOMATIC = {"fadeTime": 1, "photosAtOnce": 1}  # one beta stored None, which now means these
-SERVER_ONLY = ("cacheLimit", "maxImageSize", "rescanSeconds", "photosProcessed", "sourcesOff", "defaultSource", "videoSourcesOff", "defaultVideoSource", "sourcesHidden", "videoSourcesHidden", "destructive", "favoriteOrder")  # about the server, so not part of what a screen gets or stores
+SERVER_ONLY = ("cacheLimit", "maxImageSize", "rescanMode", "rescanSeconds", "rescanAt", "photosProcessed", "sourcesOff", "defaultSource", "videoSourcesOff", "defaultVideoSource", "sourcesHidden", "videoSourcesHidden", "destructive", "favoriteOrder")  # about the server, so not part of what a screen gets or stores
 FRAME_SHAPES = {"9:16": 9 / 16, "2:3": 2 / 3, "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1,
                 "5:4": 5 / 4, "4:3": 4 / 3, "3:2": 3 / 2, "16:9": 16 / 9}
 CHOICES = {"gridShape": tuple(FRAME_SHAPES), "layout": ("single", "splitview", "tripleview", "quadview", "grid"), "style": ("none", "solid", "transition", "blur"),
            "transition": ("fade", "crossfade", "slide", "flip", "scale", "random"),
            "accent": ("blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "lightgrey", "darkgrey", "contrast"),
-           "theme": ("night", "day", "auto"), "openIn": ("slideshow", "gallery", "wall"), "folderOrder": ("name", "newest", "oldest"),
+           "theme": ("night", "day", "auto"), "rescanMode": ("every", "daily"), "openIn": ("slideshow", "gallery", "videos", "wall"), "folderOrder": ("name", "newest", "oldest"),
            "background": ("blur", "black", "offblack", "darkgrey", "grey", "lightgrey", "white")}
 PATTERNS = {
+    "rescanAt": r"([01][0-9]|2[0-3]):[0-5][0-9]",  # in the time zone of the server
     "language": r"[a-z]{2}([A-Z]{2})?",
     "baseFontSize": r"\d{1,3}(px|%|em|rem)",
 }
@@ -2531,6 +2595,31 @@ def validate(changes):
             raise ValueError(f"Invalid value for {key}")
         clean[key] = value
     return clean
+
+
+def rescan_interval(settings):
+    """The seconds after which a screen that asks for photos starts a scan. With a daily time, only that time does."""
+    return settings["rescanSeconds"] if settings["rescanMode"] == "every" else math.inf
+
+
+def next_daily(at, after):
+    """The first time the clock shows `at`, such as "03:00", after that moment."""
+    hour, minute = map(int, at.split(":"))
+    due = after.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    return due if due > after else due + timedelta(days=1)
+
+
+def scan_daily(settings, libraries):
+    """Scans at the chosen time of day, also if no screen is open. Looks at the clock often, because it can be
+    changed, and so can the settings."""
+    before = datetime.now()
+    while True:
+        time.sleep(10)
+        now = datetime.now()
+        if settings["rescanMode"] == "daily" and next_daily(settings["rescanAt"], before) <= now:
+            for library in libraries:
+                library.scan_soon()
+        before = now
 
 
 OLD_MOTION = {"imageZoom": True, "imagePan": False}  # what they were at first
@@ -2840,7 +2929,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
 
         def status(self):
             self.json({"settings": {k: settings[k] for k in DEFAULTS}, "photos": len(library.ids),
-                       "scanned": library.scanned, "sources": library.listing(),
+                       "scanned": library.scanned, "clock": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"), "sources": library.listing(),
                        "problem": library.problem(), "looking": library.looking(),
                        "videoSources": videos.listing(), "videosLooking": videos.looking(), "deleteProblem": trash.problem(), "deleted": len(trash.listing()), "devices": devices.listing(), "cache": cache.usage()})
 
@@ -2882,7 +2971,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             return page[len(SEARCH):].strip()[:LONGEST_SEARCH] if page.startswith(SEARCH) else None
 
         def on_wall(self, client):
-            """The photos and videos of the picture wall. The filter goes for both, unless it matches nothing at all."""
+            """The photos and videos of the Picture Wall. The filter goes for both, unless it matches nothing at all."""
             shielded, wanted = self.default_only(client), self.wanted(client)
             photos = library.playing(shielded, wanted)
             if not self.config_value(client, "wallVideos"):
@@ -2901,7 +2990,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             return devices.settings(client).get(key, settings[key])
 
         def show_wall(self, client, known):
-            """The ids of all photos for the picture wall, and then of the videos, 16 bytes each. Before them are 4 bytes
+            """The ids of all photos for the Picture Wall, and then of the videos, 16 bytes each. Before them are 4 bytes
             that tell whether they are the same, and the number of videos."""
             photos, clips = self.on_wall(client)
             data = struct.pack("<I", len(clips)) + bytes.fromhex("".join(photos + clips).replace("-", ""))
@@ -2983,7 +3072,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                 library.order = videos.order = settings["folderOrder"]
                 if "cacheLimit" in changes:
                     cache.set_limit(changes["cacheLimit"])
-                library.rescan = videos.rescan = settings["rescanSeconds"]
+                library.rescan = videos.rescan = rescan_interval(settings)
                 if any(k in changes for k in ("sourcesOff", "sourcesHidden", "defaultSource")):
                     library.choose(settings["sourcesOff"], settings["sourcesHidden"], settings["defaultSource"])
                 if any(k in changes for k in ("videoSourcesOff", "videoSourcesHidden", "defaultVideoSource")):
@@ -3093,7 +3182,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             if "kind" in item:  # many files, which are put back in the background
                 return self.show_job(client)
             print(f"Put back: {item['source']}/{item['inside']}/{item['name']}")
-            file = Path(os.path.realpath(trash.folder), item["copy"])
+            file = Path(trash.place(item), item["copy"])
             cache.remove([copy_name(file, item["version"], size) for size in GRID_SIZES])
             tiles.remove(file, item["version"])
             self.json({"photo": item["photo"], "count": len(self.deleted(client))})
@@ -3386,7 +3475,7 @@ def main():
                     help="folders to read, including subfolders; each is a source on the admin page")
     ap.add_argument("--sources", type=Path, help="folder in which every folder is a source")
     ap.add_argument("--videos", type=Path, help="folder in which every folder is a source of videos")
-    ap.add_argument("--deleted", type=Path, help="folder for photos that are deleted in destructive mode")
+    ap.add_argument("--deleted", type=Path, help="folder where earlier versions put deleted photos, to put them back from there")
     ap.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 to allow other devices")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--config", type=Path, default=HERE / "config.json")
@@ -3469,10 +3558,10 @@ def main():
     arrange_types(settings)
     cache = Cache(args.cache, settings["cacheLimit"])
     trash = Trash(args.deleted, args.config.with_name("deleted.json"))
-    library = Library(folders, args.sources, settings["rescanSeconds"], settings["sourcesOff"],
+    library = Library(folders, args.sources, rescan_interval(settings), settings["sourcesOff"],
                       settings["sourcesHidden"], settings["defaultSource"], trash,
                       Favorites(args.config.with_name("favorites.json")))
-    videos = Videos(args.videos, settings["rescanSeconds"], settings["videoSourcesOff"],
+    videos = Videos(args.videos, rescan_interval(settings), settings["videoSourcesOff"],
                     settings["videoSourcesHidden"], settings["defaultVideoSource"], library,
                     Favorites(args.config.with_name("favorite-videos.json")))
     library.types = videos.types = tuple(settings["favoriteTypes"])
@@ -3496,6 +3585,7 @@ def main():
     library.scan_soon()  # after the pages can be opened, because many photos take a while
     videos.scan_soon()
     threading.Thread(target=log_start, args=([library, videos], server, where), daemon=True).start()
+    threading.Thread(target=scan_daily, args=(settings, [library, videos]), daemon=True).start()
     def clean_up():
         with library.deleting:
             trash.clean_up()
