@@ -326,7 +326,7 @@ export const planDelete = async (folders: string[], photos: string[], videos = f
 // Work on many files, which goes on in the server
 export interface Job {
 	id: string;
-	kind: 'delete' | 'undelete' | 'index';
+	kind: 'delete' | 'undelete' | 'index' | 'duplicates';
 	total: number;
 	done: number;
 	failed: number;
@@ -338,6 +338,8 @@ export interface Job {
 	size: number; // of all files, in bytes
 	copied: number; // so far
 	count: number; // how many entries can be put back
+	phase?: 'files' | 'compare' | 'read'; // of a search for duplicates
+	items?: string[]; // ids in the list of deleted media, one for each source that duplicates were deleted in
 }
 
 export const deleteMany = async (plan: string, videos = false): Promise<Job> =>
@@ -350,6 +352,45 @@ export const startIndex = async (folders: string[], photos: string[], large: boo
 	(await checkedAdminRequest('index', { folders, photos, large })).json();
 
 export const stopJob = (id: string) => checkedAdminRequest('job/stop', { id });
+
+export interface Duplicate {
+	id: string;
+	path: string; // with its source
+	marked: boolean; // it is a favorite
+	mark: string; // the name of its category, or empty if that isn't in use
+	time: number; // of the file, in seconds
+	readOnly: boolean;
+}
+
+/** Photos that are the same file. The first one is the one that should stay. */
+export interface DuplicateGroup {
+	id: string;
+	size: number; // of each, in bytes
+	files: Duplicate[];
+}
+
+export interface Duplicates {
+	searched: number; // when, in seconds, or 0
+	total: number; // which can be more groups than are listed
+	hidden: number; // groups that someone wants to keep
+	groups: DuplicateGroup[];
+	destructive: boolean;
+}
+
+export const getDuplicates = async (): Promise<Duplicates> =>
+	(await checkedAdminRequest('duplicates' + forClient())).json();
+
+export const getDuplicatePreview = async (id: string) =>
+	(await checkedAdminRequest(`duplicates/${encodeURIComponent(id)}` + forClient())).blob();
+
+export const searchDuplicates = async (): Promise<Job> => (await checkedAdminRequest('duplicates/search', {})).json();
+
+/** Doesn't show these groups anymore, or without any shows all of them again */
+export const keepDuplicates = (groups?: string[]) => checkedAdminRequest('duplicates/keep', { groups });
+
+/** Deletes these photos, by the id of their group */
+export const deleteDuplicates = async (chosen: Record<string, string[]>): Promise<Job> =>
+	(await checkedAdminRequest('duplicates/delete', { delete: chosen })).json();
 
 export interface DeletedPhoto {
 	id: string;

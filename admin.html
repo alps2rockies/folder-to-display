@@ -91,6 +91,7 @@
   }
   .with-text { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .75rem; margin: .6rem 0; }
   .with-text span { flex: 1 1 9rem; }
+  #duplicates-info { flex-basis: 100%; }
   .sources { margin: .6rem 0 1rem; }
   .sources div { display: flex; gap: 1rem; }
   .sources label { justify-content: flex-start; gap: .75rem; }
@@ -179,6 +180,11 @@
       <div class="with-text">
         <button type="button" data-action="rescan">Rescan photos now</button>
         <span id="info"></span>
+      </div>
+      <div class="with-text">
+        <button type="button" id="find-duplicates">Find duplicates</button>
+        <button type="button" id="show-duplicates" hidden>Review duplicates</button>
+        <span id="duplicates-info" class="hint" role="status"></span>
       </div>
       <label class="field"><span>Max image size (pixels)</span>
         <input type="number" id="image-size" min="256" max="7680" step="1" required></label>
@@ -793,8 +799,10 @@ async function call(path, body) {
   data = await response.json();
   data.received = Date.now();
   forgetSources();
+  const isFirst = $("panel").hidden;
   render();
   show(true);
+  if (isFirst) findSearch();
 }
 
 function read(input) {
@@ -845,6 +853,7 @@ function render() {
   $("delete-problem").textContent = data.deleteProblem;
   $("delete-problem").hidden = !data.deleteProblem;
   showDeletedCount();
+  showDuplicates();
 }
 
 function nearest(choices, value) {
@@ -1131,6 +1140,60 @@ $("remove").onclick = () => runKeepingEdits("device/remove", { id: target },
 for (const button of document.querySelectorAll("[data-action]")) {
   button.onclick = () => runKeepingEdits(button.dataset.action, {}, "Done.");
 }
+// Photos that are there more than once. The search goes on in the server if this page is closed.
+let searching; // the last answer about it, while it runs
+function showDuplicates() {
+  const { searched, groups } = data.duplicates;
+  $("find-duplicates").textContent = searching ? "Stop" : "Find duplicates";
+  $("show-duplicates").hidden = !!searching || !searched;
+  $("duplicates-info").textContent = searching ? searchText(searching)
+    : searched ? `${groups ? `${groups.toLocaleString()} ${groups === 1 ? "photo has" : "photos have"} identical copies` : "No duplicates"}, searched ${new Date(searched * 1000).toLocaleString()}`
+    : "Identical photos in all photo sources that are on.";
+}
+
+// The same as in web/src/lib/components/duplicates-page/duplicates-page.svelte
+function searchText({ phase, done, total, copied, size }) {
+  if (phase === "read") return `Comparing the photos, ${Math.min(99, Math.floor((100 * copied) / (size || 1)))}%`;
+  return `${phase === "compare" ? "Comparing" : "Looking at"} ${done.toLocaleString()} of ${total.toLocaleString()} photos`;
+}
+
+async function followSearch(job) {
+  let problem = "";
+  try {
+    while (job.running) {
+      searching = job;
+      showDuplicates();
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      job = await (await askDeleted("job?kind=duplicates")).json();
+    }
+    problem = job.reason;
+    data.duplicates = (await (await askDeleted("settings")).json()).duplicates;
+  } catch (error) {
+    problem = error.message;
+  }
+  searching = undefined;
+  showDuplicates();
+  if (problem) $("message").textContent = problem;
+}
+$("find-duplicates").onclick = async () => {
+  try {
+    if (searching) await askDeleted("job/stop", { id: searching.id });
+    else followSearch(await (await askDeleted("duplicates/search", { client: "" })).json());
+  } catch (error) {
+    $("message").textContent = error.message;
+  }
+};
+$("show-duplicates").onclick = () => goBack(() => {
+  leaving = true;
+  (isOver ? parent : window).location.href = "/duplicates";
+});
+async function findSearch() {
+  try {
+    const job = await (await askDeleted("job?kind=duplicates")).json();
+    if (job.running && !searching) followSearch(job);
+  } catch { /* the page has said why */ }
+}
+
 // The deleted media, to put back
 function showDeletedCount() {
   $("deleted-row").hidden = !data.settings.destructive;

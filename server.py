@@ -837,16 +837,17 @@ class Library:
         """The last or current deleting or putting back"""
         return self.jobs.get("files", {})
 
-    def start_job(self, kind, total, work, size=0):
+    def start_job(self, kind, total, work, size=0, **more):
         """Runs `work` in the background, because many files take a while. Only one at a time, and one for indexing."""
         with self.lock:
-            slot = "index" if kind == "index" else "files"
+            slot = kind if kind in ("index", "duplicates") else "files"
             if self.jobs.get(slot, {}).get("running"):
                 raise ValueError("Other folders are still being indexed. Stop that first, or wait until it is done." if kind == "index" else
+                                 "Duplicates are already being searched for" if kind == "duplicates" else
                                  "Other files are still being deleted or put back. Try again when that is done.")
             job = self.jobs[slot] = {"id": secrets.token_hex(8), "kind": kind, "total": total, "done": 0, "failed": 0, "reason": "",
                               "running": True, "stop": False, "item": "", "photos": [], "size": size, "copied": 0,
-                              "videos": self.WORD == "video"}
+                              "videos": self.WORD == "video", **more}
 
         def run():
             try:
@@ -1013,6 +1014,8 @@ class Library:
             if item.pop("tidy", False) and root:
                 root = os.path.realpath(root)
                 folders = [os.path.normpath(os.path.join(root, item["inside"]))]
+                # Those that duplicates were in, the innermost first
+                folders += [os.path.normpath(os.path.join(root, x)) for x in sorted(item.pop("emptied", ()), key=len, reverse=True)]
                 for inside in item.get("folders", ()):  # with the empty ones in them, from the inside out
                     folders = [x for x, *_ in os.walk(os.path.join(root, inside), topdown=False)] + folders
                 for folder in folders:
@@ -2447,6 +2450,380 @@ class Dates:
         return int(date.replace(tzinfo=timezone.utc).timestamp())
 
 
+class Duplicates:
+    """Finds photos that are exactly the same file, whatever their names are, and deletes those that were chosen.
+
+    Only photos with the same size are read, and only once as long as they don't change. What was found is kept beside
+    the image cache. The groups that someone wants to keep as they are go to a file beside the config.
+    """
+    START = 1 << 16  # bytes that are compared first, because that rules out most photos with the same size by chance
+    SHOWN = 10_000  # groups at once. More would be too much for a browser.
+    SAVED = 200  # at once
+    SETTLED = 2  # seconds until the copies that stay are checked once more
+
+    def __init__(self, folder, kept_path):
+        self.file, self.kept_path = folder / "duplicates.db", kept_path
+        self.lock = threading.Lock()
+        self.found, self.searched = {}, 0  # {digest: {id of a photo: version of its file}}, and when that was
+        self.kept = {}  # {digest: ids of the copies} of groups that aren't shown, until there is another copy
+        self.open()
+        try:
+            if kept_path.exists():
+                self.kept = {str(k): [str(x) for x in v] for k, v in json.loads(kept_path.read_text()).items()}
+        except (OSError, ValueError, TypeError, AttributeError) as error:
+            print(f"Ignoring {kept_path.name}: {error}")
+
+    def open(self):
+        for place in (self.file, self.file, ":memory:"):
+            try:
+                self.db = sqlite3.connect(place, check_same_thread=False, isolation_level=None)
+                self.db.execute("PRAGMA journal_mode=TRUNCATE")
+                self.db.execute("PRAGMA synchronous=OFF")  # everything can be read again
+                self.db.execute("CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, version TEXT, start BLOB, digest TEXT) WITHOUT ROWID")
+                self.db.execute("CREATE TABLE IF NOT EXISTS found (digest TEXT, id TEXT, version TEXT, time REAL)")
+                self.found = {}
+                for digest, key, version, self.searched in self.db.execute("SELECT digest, id, version, time FROM found"):
+                    self.found.setdefault(digest, {})[key] = version
+                self.searched = self.searched or (self.db.execute("PRAGMA user_version").fetchone()[0])
+                return
+            except sqlite3.Error as error:
+                print(f"Can't use {place}: {error}")
+                try:
+                    self.db.close()
+                    self.file.unlink(missing_ok=True)
+                except (OSError, AttributeError):
+                    pass
+
+    def write(self, action):
+        """Saves something. Nothing that was found depends on it, only the time that the next search takes."""
+        with self.lock:
+            try:
+                self.db.execute("BEGIN")
+                action(self.db)
+                self.db.execute("COMMIT")
+            except sqlite3.Error as error:
+                print(f"Could not save the search for duplicates: {error}")
+                try:
+                    self.db.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+
+    def search(self, library):
+        """Looks through all sources that are on, in the background."""
+        if library.looking():
+            raise ValueError("The server is still looking for photos after its start. Try again when that is done.")
+        with library.lock:
+            paths = {key: path for name in library.visible(False) for key, path in library.sources.get(name, {}).items()}
+        return library.start_job("duplicates", len(paths), lambda job: self.work(job, paths))
+
+    def work(self, job, paths):
+        job["phase"] = "files"
+        first, same = {}, {}  # size: a photo, and for sizes that more photos have, all of them
+        for key, path in paths.items():
+            if job["stop"]:
+                return
+            try:
+                info = os.lstat(path)
+                if stat.S_ISREG(info.st_mode) and info.st_size:
+                    if info.st_size in first:
+                        same.setdefault(info.st_size, [first[info.st_size]]).append(key)
+                    else:
+                        first[info.st_size] = key
+            except OSError:
+                pass  # it was deleted or moved since the last scan
+            job["done"] += 1
+        del first
+        files = []  # (path, id, version, size)
+        for keys in same.values():
+            seen = set()
+            for key in keys:
+                try:
+                    info = os.lstat(paths[key])
+                except OSError:
+                    continue
+                # A file with two names, or in two sources, isn't there twice
+                if (info.st_dev, info.st_ino) not in seen:
+                    seen.add((info.st_dev, info.st_ino))
+                    files.append((paths[key], key, f"{info.st_mtime_ns}-{info.st_size}", info.st_size))
+        del same
+        files.sort()  # in this order, a disk has less to search
+        known, ids = {}, [x[1] for x in files]
+        with self.lock:
+            for i in range(0, len(ids), 500):
+                some = ids[i:i + 500]
+                try:
+                    rows = self.db.execute(f"SELECT id, version, start, digest FROM files WHERE id IN ({','.join('?' * len(some))})", some).fetchall()
+                except sqlite3.Error:
+                    break
+                known.update((key, (version, start, digest)) for key, version, start, digest in rows)
+        unsaved = []
+
+        def read(file, whole):
+            """The digest of the file or of its start, or None if it can't be read or has changed meanwhile"""
+            path, key, version, size = file
+            old = known.get(key)
+            if not (old and old[0] == version):
+                old = (version, None, None)
+            if not old[1 + whole]:
+                try:
+                    digest = self.digest(path, version, None if whole else self.START, job)
+                except Stopped:
+                    return None
+                except (OSError, ValueError) as error:
+                    print(f"Could not compare {path}: {error}")
+                    job["failed"] += 1
+                    job["reason"] = "Some photos can't be read; see the server log"
+                    return None
+                old = (version, old[1], digest.hex()) if whole else (version, digest, digest.hex() if size <= self.START else None)
+                known[key] = old
+                unsaved.append((key, *old))
+                if len(unsaved) >= self.SAVED:
+                    save()
+            elif whole:
+                job["copied"] += size
+            return old[1 + whole]
+
+        def save():
+            rows = unsaved[:]
+            unsaved.clear()
+            self.write(lambda db: db.executemany("INSERT OR REPLACE INTO files VALUES (?, ?, ?, ?)", rows))
+
+        try:
+            job.update(phase="compare", total=len(files), done=0)
+            groups = {}
+            for file in files:
+                if job["stop"]:
+                    return
+                start = read(file, False)
+                if start:
+                    groups.setdefault((file[3], start), []).append(file)
+                job["done"] += 1
+            files = sorted(file for group in groups.values() if len(group) > 1 for file in group)
+            job.update(phase="read", total=len(files), done=0, copied=0, size=sum(x[3] for x in files))
+            found = {}
+            for file in files:
+                digest = read(file, True)
+                if job["stop"]:
+                    return
+                if digest:
+                    found.setdefault(digest, {})[file[1]] = file[2]
+                job["done"] += 1
+        finally:
+            save()
+        found = {digest: copies for digest, copies in found.items() if len(copies) > 1}
+        now = time.time()
+
+        def keep(db):
+            db.execute("DELETE FROM found")
+            db.executemany("INSERT INTO found VALUES (?, ?, ?, ?)", ((d, key, version, now) for d, x in found.items() for key, version in x.items()))
+            db.execute(f"PRAGMA user_version = {int(now)}")  # also if nothing was found
+        self.write(keep)
+        self.found, self.searched = found, now
+
+    @staticmethod
+    def open_file(path, version):
+        """Opens it only if it is still the same file"""
+        file = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+        info = os.fstat(file.fileno())
+        if not stat.S_ISREG(info.st_mode) or version != f"{info.st_mtime_ns}-{info.st_size}":
+            file.close()
+            raise ValueError("it has changed")
+        return file
+
+    @classmethod
+    def digest(cls, path, version, limit, job):
+        digest = hashlib.sha256()
+        with cls.open_file(path, version) as file:
+            if limit:
+                digest.update(file.read(limit))
+            else:
+                while block := file.read(1 << 20):
+                    if job["stop"]:
+                        raise Stopped("Stopped")
+                    digest.update(block)
+                    job["copied"] += len(block)
+        if version_of(path) != version:
+            raise ValueError("it has changed")
+        return digest.digest()
+
+    def groups(self, library, default_only):
+        """{digest: {id: (source, path, version)}} of the copies that are still there, in the sources that are on"""
+        with library.lock:
+            sources = [(name, library.sources.get(name, {})) for name in library.visible(default_only)]
+            groups = {}
+            for digest, copies in self.found.items():
+                there = {key: (name, found[key], version) for key, version in copies.items() for name, found in sources if key in found}
+                if len(there) > 1:
+                    groups[digest] = there
+            return groups
+
+    def listing(self, library, default_only):
+        """For the page with the duplicates. In each group, the copy that should stay comes first."""
+        groups, hidden, locked = [], 0, {}
+        for digest, copies in self.groups(library, default_only).items():
+            if set(copies) <= set(self.kept.get(digest, ())):
+                hidden += 1
+                continue
+            files = []
+            for key, (source, path, version) in copies.items():
+                if source not in locked:
+                    locked[source] = self.is_read_only(library.roots.get(source))
+                root = str(library.roots[source])
+                files.append({"id": key, "path": readable(f"{source}/{os.path.relpath(path, root)}".replace(os.sep, "/")),
+                              "marked": key in library.favorites.types, "mark": library.type_names.get(library.mark_of(key), ""),
+                              "time": int(version.partition("-")[0]) // 10**9, "readOnly": locked[source]})
+            files.sort(key=lambda x: (not x["marked"], not x["readOnly"], x["time"], len(x["path"]), x["path"]))
+            groups.append({"id": digest, "size": size_in(next(iter(copies.values()))[2]), "files": files})
+        groups.sort(key=lambda x: natural(x["files"][0]["path"]))
+        return {"searched": self.searched, "total": len(groups), "hidden": hidden, "groups": groups[:self.SHOWN]}
+
+    def summary(self, library):
+        """For the admin page"""
+        groups = self.groups(library, False)
+        return {"searched": self.searched, "groups": sum(not set(x) <= set(self.kept.get(digest, ())) for digest, x in groups.items())}
+
+    @staticmethod
+    def is_read_only(root):
+        try:
+            return bool(os.statvfs(root).f_flag & os.ST_RDONLY)
+        except (OSError, TypeError):
+            return True
+
+    def keep_all(self, library, chosen, default_only):
+        """Doesn't show these groups anymore, or with None shows all of them again."""
+        groups = self.groups(library, default_only)
+        with self.lock:
+            kept = {**self.kept, **{x: list(groups[x]) for x in chosen if x in groups}} if chosen is not None else {}
+            try:
+                temp = self.kept_path.with_suffix(".tmp")
+                temp.write_text(json.dumps(kept))
+                temp.replace(self.kept_path)
+            except OSError as error:
+                raise ValueError(f"This can't be saved: {error.strerror}")
+            self.kept = kept
+
+    def delete(self, library, chosen, default_only, ondeleted):
+        """Deletes the chosen copies, {digest: ids}, in the background. At least one copy of each photo always stays.
+
+        That is checked here, and again for each file just before and after it is moved.
+        """
+        groups, sources = self.groups(library, default_only), {}
+        for digest, keys in chosen.items():
+            copies = groups.get(digest)
+            if not copies or not keys or not set(keys) <= set(copies):
+                raise ValueError("Some of these photos aren't there anymore. Reload the page.")
+            stay = [(path, version) for key, (_, path, version) in copies.items() if key not in keys]
+            if not stay:
+                raise ValueError("At least one copy of each photo has to stay")
+            for key in set(keys):
+                source, path, version = copies[key]
+                sources.setdefault(source, []).append((path, key, version, stay))
+        if not sources:
+            raise ValueError("No photos are chosen")
+        for source in sources:
+            if self.is_read_only(library.roots.get(source)):
+                raise ValueError(f"The source {source} is read-only. To delete photos in it, set its path to Read/Write in the container's settings.")
+
+        def delete_in(job, source, files):
+            root, trash = library.roots[source], library.trash
+            item = {"id": secrets.token_hex(8), "photo": "", "source": source, "inside": "", "name": "", "copy": "", "version": "",
+                    "count": 0, "folders": [], "emptied": [], "here": True, "tidy": True}
+
+            def move(file):
+                path, key, version, stay = file
+                other = self.check_copy(path, version, stay, job)
+                moved = {"photo": key, **trash.move(path, source, root, version)}
+                if version_of(other[0]) != other[1]:  # it was the same file, which two sources or mounts can have
+                    try:
+                        trash.restore_file(moved, root, lambda: None)
+                    except ValueError:
+                        trash.add_to(item, moved)  # then it can be put back with Undelete
+                        raise
+                    raise ValueError("Some photos are the same file as the copy that stays, so they were not deleted")
+                trash.add_to(item, moved)
+                if item["count"] == 1:
+                    job["items"].append(item["id"])
+                    job["item"] = job["item"] or item["id"]
+                if moved["inside"]:
+                    emptied.add(moved["inside"])
+                done.append((moved, path, other))
+                ondeleted(Path(path), version)
+                return key, None
+
+            def check_again():
+                """Disks in a network and the shares of Unraid can remember a file for a moment after it is gone"""
+                time.sleep(self.SETTLED)
+                for moved, path, (other, its_version) in done:
+                    if version_of(other) != its_version:
+                        try:
+                            with library.deleting:
+                                trash.restore_file(moved, root, lambda: trash.take_from(item, moved))
+                        except ValueError as error:
+                            print(f"Could not put back {path}: {error}")
+                            job["reason"] = "Some copies that should stay are gone. Use Undelete to put the deleted ones back."
+                            continue
+                        library.note_moves(source, [(moved["photo"], path)])
+                        job["photos"].remove(moved["photo"])
+                        job["done"] -= 1
+                        job["failed"] += 1
+                        job["reason"] = "The copy that should stay was gone for some photos, so they were put back"
+                        item["count"] -= 1
+
+            emptied, done = set(), []
+            try:
+                library.each(job, source, sorted(files), move)
+                if done:
+                    check_again()
+            finally:
+                if item["count"] < len(done):
+                    with library.deleting:
+                        trash.refresh(item)
+                if item["count"]:
+                    with library.deleting:
+                        item["name"] = f"{number(item['count'], 'duplicate')}"
+                        item["emptied"] = sorted(emptied)
+                        trash.save()
+                    timer = threading.Timer(TIDY_MANY_AFTER, library.tidy, [item])
+                    timer.daemon = True
+                    timer.start()
+
+        def work(job):
+            for source, files in sorted(sources.items()):
+                if not job["stop"]:
+                    delete_in(job, source, files)
+
+        return library.start_job("delete", sum(map(len, sources.values())), work,
+                                 sum(size_in(x[2]) for files in sources.values() for x in files), items=[])
+
+    @classmethod
+    def check_copy(cls, path, version, stay, job):
+        """Returns one of the copies that stay, (path, version), after comparing every byte. ValueError if there is none."""
+        try:
+            file = cls.open_file(path, version)
+        except (OSError, ValueError):
+            raise ValueError("Some photos have changed or are gone since the search, so they were not deleted")
+        same_file = False
+        with file:
+            for other, its_version in stay:
+                try:
+                    with cls.open_file(other, its_version) as copy:
+                        if os.path.samestat(os.fstat(file.fileno()), os.fstat(copy.fileno())):
+                            same_file = True
+                            continue
+                        file.seek(0)
+                        while (block := file.read(1 << 20)) == copy.read(1 << 20):
+                            if job["stop"]:
+                                raise Stopped("Stopped")
+                            if not block:
+                                return other, its_version
+                except Stopped:
+                    raise
+                except (OSError, ValueError):
+                    pass  # gone, or not the same anymore
+        raise ValueError("Some photos are the same file as the copy that stays, so they were not deleted" if same_file else
+                         "The copy that should stay has changed or is gone for some photos, so they were not deleted")
+
+
 class Previews:
     """A picture of each video for the gallery, in the image cache. What is known about the video is in its comment."""
     LARGE, SMALL = 800, 400
@@ -2982,7 +3359,7 @@ class Sessions:
             self.save()
 
 
-def make_handler(library, settings, cache, token, admin_password, config_path, devices, sessions, trash, videos):
+def make_handler(library, settings, cache, token, admin_password, config_path, devices, sessions, trash, videos, duplicates):
     save_lock = threading.RLock()  # save_shared can be part of a longer change
     slots = Slots(settings["photosProcessed"])
     previews = Previews(cache)
@@ -3033,7 +3410,8 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                        "photos": len(library.ids),
                        "scanned": library.scanned, "clock": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"), "sources": library.listing(),
                        "problem": library.problem(), "looking": library.looking(),
-                       "videoSources": videos.listing(), "videosLooking": videos.looking(), "deleteProblem": trash.problem(), "deleted": len(trash.listing()), "devices": devices.listing(), "cache": cache.usage()})
+                       "videoSources": videos.listing(), "videosLooking": videos.looking(), "deleteProblem": trash.problem(), "deleted": len(trash.listing()),
+                       "duplicates": duplicates.summary(library), "devices": devices.listing(), "cache": cache.usage()})
 
         def config_for(self, client):
             own = devices.settings(client)
@@ -3265,6 +3643,39 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             source.delete_many(body.get("plan"), shielded, self.after_delete)
             self.show_job(body["client"])
 
+        def change_duplicates(self, path, body):
+            if not isinstance(body.get("client"), str):
+                raise ValueError("Expected a screen")
+            shielded = self.default_only(body["client"])
+            if path.endswith("/search"):
+                duplicates.search(library)
+                return self.show_job(body["client"], "duplicates")
+            if path.endswith("/keep"):
+                chosen = body.get("groups")
+                if chosen is not None and not (isinstance(chosen, list) and all(isinstance(x, str) for x in chosen)):
+                    raise ValueError("Expected groups")
+                duplicates.keep_all(library, chosen, shielded)
+                return self.json({})
+            if not settings["destructive"]:
+                raise ValueError("Destructive mode is off. Turn it on at the admin page.")
+            chosen = body.get("delete")
+            if not isinstance(chosen, dict) or not all(isinstance(x, list) and all(isinstance(y, str) for y in x) for x in chosen.values()):
+                raise ValueError("Expected the photos to delete")
+            duplicates.delete(library, chosen, shielded, self.after_delete)
+            self.show_job(body["client"])
+
+        def show_duplicates(self, key, client):
+            """All groups, or with an id a small copy of that photo"""
+            shielded = self.default_only(client)
+            if not key:
+                return self.json({**duplicates.listing(library, shielded), "destructive": settings["destructive"]})
+            path = library.file(key, shielded)
+            if not path:
+                return self.send(b"Not found", "text/plain", 404)
+            with slots:
+                data, mime = render(path, min(GRID_SIZES[0], settings["maxImageSize"]), cache)
+            self.send(data, mime)
+
         def index(self, body):
             chosen = [body.get(k) for k in ("folders", "photos")]
             if not all(isinstance(x, list) and all(isinstance(y, str) for y in x) for x in chosen) or not any(chosen):
@@ -3450,6 +3861,8 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                     return self.json({})
                 elif path == "/api/admin/index":
                     return self.index(self.read_json(5_000_000))
+                elif path in ("/api/admin/duplicates/search", "/api/admin/duplicates/keep", "/api/admin/duplicates/delete"):
+                    return self.change_duplicates(path, self.read_json(5_000_000))
                 elif path == "/api/admin/undelete":
                     return self.undelete_photo(self.read_json())
                 elif path == "/api/admin/clear-deleted":
@@ -3508,11 +3921,15 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                     return
                 if parts == ["api", "admin", "job"]:
                     if self.is_admin():
-                        self.show_job(client, "index" if "index" in parse_qs(url.query).get("kind", []) else "files")
+                        self.show_job(client, next((x for x in ("index", "duplicates") if x in query.get("kind", [])), "files"))
                     return
                 if parts[:3] == ["api", "admin", "deleted"] and len(parts) in (3, 4):
                     if self.is_admin():
                         self.show_deleted(parts[3] if len(parts) == 4 else "", client)
+                    return
+                if parts[:3] == ["api", "admin", "duplicates"] and len(parts) in (3, 4):
+                    if self.is_admin():
+                        self.show_duplicates(parts[3] if len(parts) == 4 else "", client)
                     return
                 is_video = len(parts) == 4 and parts[:2] == ["api", "Video"]
                 if is_video and parts[3] == "File":
@@ -3727,7 +4144,8 @@ def main():
     print("Admin page: /admin" if admin_password else "Admin page is off: set ADMIN_PASSWORD to enable it")
     handler = make_handler(library, settings, cache, token,
                            admin_password, args.config, devices,
-                           Sessions(args.config.with_name("sessions.json"), admin_password), trash, videos)
+                           Sessions(args.config.with_name("sessions.json"), admin_password), trash, videos,
+                           Duplicates(args.cache, args.config.with_name("not-duplicates.json")))
     ThreadingHTTPServer.request_queue_size = 128
     server = ThreadingHTTPServer((args.host, args.port), handler)
     # In a container only its own port is known. The one on the host can be different.

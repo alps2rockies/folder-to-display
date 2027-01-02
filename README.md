@@ -19,6 +19,7 @@ It is originally based on the [ImmichFrame](https://github.com/immichFrame/Immic
 
 - **Five layouts:** one photo, two, three or four side by side, or a grid of up to about 288 frames with its own size, shape and speed.
 - **Gallery:** browse, select, index and delete photos and folders.
+- **Duplicates:** find photos that are exactly the same file, and delete the extra copies, many at once.
 - **Picture Wall:** one endless wall of all photos, from 10 to 1500 pixels each, to drag in every direction.
 - **Videos:** a page like the gallery, which plays them with sound and full screen.
 - **Favorites:** mark photos, videos and folders with 10 categories that you can rename and give icons and colors of your own, and filter the slideshow by them.
@@ -156,6 +157,7 @@ admin page, so sign out on shared screens. "Sign out all", or a new `ADMIN_PASSW
 | `/slideshow`, `/gallery`, `/wall`, `/videos` | Always that page |
 | `/shield` | The app with [the shield](#the-shield) on. It stays on for that screen until you turn it off |
 | `/admin` | The [admin page](#admin-page) |
+| `/duplicates` | The [duplicates](#find-duplicates) that were found. Only for browsers that are signed in at the admin page |
 | `/?authsecret=YOUR_TOKEN&client=kitchen` | A screen with a fixed name. Use it for kiosks that clear their storage, so that they keep their settings |
 
 Other browsers get a name such as "Screen 3F2A" when they first open the slideshow. You can change it on the admin page.
@@ -231,6 +233,22 @@ A question comes first for folders and selections. If a folder has files that th
 
 Earlier versions copied deleted files to a folder of your choice, mounted as `/deleted`. They stay there. Keep that path in
 the container for as long as you want to put them back with Undelete. After that, you can remove it. Nothing new goes there.
+
+### Find duplicates
+
+Finds photos that are exactly the same file, whatever their names are, in all photo sources that are on. Resized or edited copies don't count, and neither do videos.
+
+1. On the admin page, press **Find duplicates**. It goes on in the server if you close the page. The first search can take a while, because photos of the same size have to be read. Later ones only read what is new or has changed.
+2. Press **Review duplicates**, which opens `/duplicates`. Deleting there needs the same setup as [deleting photos](#delete-photos-and-videos).
+3. Tick groups: one by one, a range with Shift or by holding the last box, **Select this page** or **Select all**. Tap a photo to switch between Keep and Delete.
+4. Press **Delete** and confirm. **Undo** puts everything back, and so does **Deleted media** later. There, the photos of each source are one entry, which can only be put back as a whole.
+
+- It suggests keeping a [favorite](#favorites) first, then a copy in a read-only source, then the oldest file. Copies in read-only sources always stay.
+- **Keep the copies in…** keeps those in the folder you choose, in all ticked groups, and deletes the others. Ticked groups without a copy there, or only with copies there, don't change.
+- **At least one copy always stays.** Just before a copy is deleted, the server compares every byte with the one that stays. If that one has changed or is gone, the copy isn't deleted, and the page says so. After 10 such files in a row, it stops with that source.
+- A favorite mark doesn't move to another copy. The question before deleting says how many favorites are among the photos.
+- **Not duplicates** hides a group until there is another copy of that photo. This is saved in `not-duplicates.json` in the config folder.
+- Hard links, and a folder that is in two sources, don't count as duplicates.
 
 ## Everyday use
 
@@ -517,6 +535,7 @@ These are shared by all screens:
   - **Daily at…:** at this time each day, also if no screen is open. It is the time zone of the container. Unraid sets that by itself.
     With Docker Compose or `docker run`, set the variable `TZ`, for example to `Europe/Zurich`, or it is UTC. The admin page shows the server's clock.
   - A shorter time from an older version stays until you move the slider.
+- **Find duplicates:** looks for [photos that are there more than once](#find-duplicates).
 - **Max image size:** the longest edge of a resized copy. Larger is sharper but uses more space. Changing it clears the
   cache. Grids use copies of 400 or 800 pixels, and this size only for larger frames.
 - **Photos processed at once:** more fills the cache faster, but uses more memory and processor.
