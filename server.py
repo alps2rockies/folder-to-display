@@ -39,7 +39,7 @@ DEFAULTS = {
     "showAlbumName": False, "style": "none", "language": "en",
     "baseFontSize": None, "theme": "night", "background": "blur", "borderSize": 2,
     "gridWideCells": True, "accent": "contrast",
-    "keepAwake": True, "openIn": "slideshow", "gallerySize": 8, "galleryNames": True, "wallSize": 160, "wallVideos": False, "wallMotion": False, "favoritesFlat": False, "folderOrder": "name",
+    "keepAwake": True, "openIn": "slideshow", "gallerySize": 8, "galleryNames": True, "wallSize": 160, "wallVideos": False, "wallMotion": False, "favoritesFlat": False, "folderOrder": "name", "groupBySource": False,
     "favoriteTypes": ["favorite", "jewelry", "landscape", "transportation"], "favoriteOrder": [], "favoriteTop": [], "favoriteFilter": [],
     "favoriteKept": [], "favoriteLooks": {},  # which ones there are, and what was changed about them
     "cacheLimit": 0, "maxImageSize": 2560, "rescanMode": "every", "rescanSeconds": 3600, "rescanAt": "03:00", "photosProcessed": 4,
@@ -459,7 +459,8 @@ class Library:
         is. With `whole`, the id of a folder, everything shows in that one and further inside.
 
         Without a key, it is the first level of all sources together. A path doesn't name the source, except the
-        path of a source itself, which a search can find. Nothing on disk is read.
+        path of a source itself, which a search can find. Nothing on disk is read. Without a key, `sources` are the names
+        of all, and the `group` of each folder is its place in them, so that a screen can show them by source.
         """
         is_filtered = self.filtered(default_only, wanted) is not None
         type_of = self.favorites.types.get
@@ -484,10 +485,10 @@ class Library:
                 is_filtered = False
             in_marked = any(type_of(x["id"]) in wanted for x in path)
             folders, photos = [], []
-            for source, inside in places:
+            for group, (source, inside) in enumerate(places):
                 found = self.sources[source]
                 tree, inner = trees[source], self.folders_in[source]
-                folders += [{**self.folder_tile(source, tree, x, inner), "source": readable(source)}
+                folders += [{**self.folder_tile(source, tree, x, inner), "source": readable(source), **({} if key else {"group": group})}
                             for x in tree.children.get(inside, ()) if not is_filtered or type_of(tree.ids[x]) in wanted]
                 photos += [(k, os.path.basename(found[k])) for k in inner.get(inside, ()) if not is_filtered or type_of(k) in wanted]
         folders.sort(key=lambda x: (natural(x["name"]), natural(x["source"])))
@@ -499,6 +500,7 @@ class Library:
             if names[folder["name"].lower()] < 2:
                 del folder["source"]
         return {"path": path, "from": from_source, "folders": folders, "filtered": is_filtered, "whole": is_whole, "inMarked": in_marked, "unread": unread,
+                **({} if key else {"sources": [readable(x) for x in trees]}),
                 "photos": [{"id": k, "name": readable(called[k]), "mark": self.mark_of(k)} for k in ids]}
 
     @staticmethod
@@ -3495,7 +3497,7 @@ def byte_range(header, size):
     return start, end - start + 1
 
 
-BOOLEANS = ("startChosen", "galleryNames", "favoritesFlat", "destructive", "defaultOnly", "keepAwake", "gridWideCells", "kenBurns", "imageFill", "keepTop", "wallVideos", "wallMotion", "showAlbumName")
+BOOLEANS = ("startChosen", "galleryNames", "favoritesFlat", "groupBySource", "destructive", "defaultOnly", "keepAwake", "gridWideCells", "kenBurns", "imageFill", "keepTop", "wallVideos", "wallMotion", "showAlbumName")
 NUMBERS = {"gridSpeed": (1, 500), "photoTime": (1, 3600), "fadeTime": (0, 5), "photosAtOnce": (1, 40),
            "interval": (1, 3600), "transitionDuration": (0, 5), "gridInterval": (0.1, 5), "gridChangeCount": (1, 30),
            "gridColumns": (1, 20), "gridRows": (1, 20), "gridSize": (1, 22), "gallerySize": (2, 24), "wallSize": (10, 1500),
@@ -3753,7 +3755,7 @@ OWN_SETTINGS = ("defaultOnly", "favoriteFilter", "favoritesFlat")
 # What the menus of a screen may change for all of them. They need only the access token, not the admin password.
 QUICK_SETTINGS = ("transition", "gridSpeed", "photoTime", "fadeTime", "gridShape", "kenBurns", "imageFill", "keepTop",
                   "theme", "background", "accent", "borderSize", "gridWideCells", "galleryNames", "wallVideos", "wallMotion",
-                  "folderOrder")
+                  "folderOrder", "groupBySource")
 
 
 class Devices:

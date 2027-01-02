@@ -857,7 +857,7 @@
 	});
 </script>
 
-{#snippet checkbox(key: 'kenBurns' | 'imageFill' | 'keepTop' | 'wallMotion' | 'gridWideCells', text: string, disabled = false)}
+{#snippet checkbox(key: 'kenBurns' | 'imageFill' | 'keepTop' | 'wallMotion' | 'gridWideCells' | 'groupBySource', text: string, disabled = false)}
 	<label class="flex items-center gap-3" class:opacity-50={disabled}>
 		<input
 			class="size-5"
@@ -1080,6 +1080,7 @@
 						{/if}
 					</div>
 				</div>
+				{@render checkbox('groupBySource', 'Group by source')}
 			{:else}
 			<label class="row">
 				Layout

@@ -45,6 +45,7 @@
 		'videoSources',
 		'favoritesFlat',
 		'folderOrder',
+		'groupBySource',
 		'favoritesVersion',
 		'favoriteTypes',
 		'favoriteDetails',

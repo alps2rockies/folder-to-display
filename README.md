@@ -314,7 +314,7 @@ this order. The one of the current mode is filled. The videos only have one if t
 
 The menu at the top right changes the layout, timing or grid, transition, background, accent color, border size, fill, Keep top (Fill cuts less off the top of photos), Ken Burns,
 2-Up (photos in the grid can take two frames) and Day / Night mode. This is for all screens: at once on this one, and within about a minute on others. Only the layout, the grid size and the picture size of the Picture Wall are for this browser, see [Zoom](#zoom). The buttons at the top are Full screen (in browsers that allow it), Day / Night mode, and
-Settings, which opens the admin page. In the gallery and on the Picture Wall, it only has what applies there. In the gallery, that includes [Order by date](#order-by-date).
+Settings, which opens the admin page. In the gallery and on the Picture Wall, it only has what applies there. In the gallery, that includes [Order by date](#order-by-date) and [Group by source](#group-by-source).
 
 ![The quick settings menu over a grid of photos](docs/quick-settings.jpg)
 
@@ -410,7 +410,7 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 
 **Photo Folders** at the top right opens it, see [Modes](#modes). After 10 minutes without input, it goes back to the slideshow.
 
-- **Order:** the top shows the first folders of all sources in one list. If two have the same name, each shows its source. Folders come first, with the
+- **Order:** the top shows the first folders of all sources in one list. If two have the same name, each shows its source. Or [group them by source](#group-by-source). Folders come first, with the
   number of photos inside, then photos by file name or [by date](#order-by-date). Sources that are turned off, and files the app can't show, are left out.
 - **Go up a folder:** the arrow or a name in the path at the top, Back, Backspace or Escape. On a touch screen, swipe left or right until the arrow is
   full, tap with two fingers, or pinch again at the smallest size. Escape and Back first close what is open.
@@ -430,6 +430,12 @@ screens, and anyone at a screen can change it. Other open screens follow within 
 - It also goes for favorites, search results, the arrows and film strip of a large photo, and the view of its whole folder. If a list is too long to show completely, only what is listed is sorted.
 - The first time, the server has to open each photo of the folder once. They stay sorted by name until "Reading dates…" ends. [Indexing](#index-folders) reads the dates before.
 - The dates are kept in `dates.db` in the cache folder. Cleaning the cache leaves them there. A file that was changed is read again after an hour at most, when its folder is opened.
+
+#### Group by source
+
+Tick **Group by source** in the quick settings of Photo Folders or Video Folders, below Order by date. The top then has a heading for each source, with its folders
+by name below it. Photos that are directly in a source come last, in one list. Like Order by date, it applies to all screens, and it is on the admin page too.
+Nothing changes inside folders, in search results, in the list of everything marked in all folders, or if only one source is on.
 
 #### Select several
 
@@ -669,6 +675,7 @@ The admin page is the easiest way to change settings. They are stored in `/confi
 | `wallMotion` | `false` | Ken Burns: the Picture Wall moves slowly by itself |
 | `favoritesFlat` | `false` | With a filter, the photo and video folders list [what is marked in all folders](#favorites) |
 | `folderOrder` | `name` | `name`, `newest` or `oldest`: the [order of photos and videos](#order-by-date) in folders, for all screens |
+| `groupBySource` | `false` | Shows a [heading for each source](#group-by-source) at the top of the photo and video folders, for all screens |
 | `favoriteTypes` | `["favorite", "jewelry", "landscape", "transportation"]` | The one to ten [categories](#favorites) in use, by their original names, also `animals`, `food`, `party`, `portraits`, `travel` and `shoes` (Fashion) |
 | `favoriteOrder` | `[]` | The order of the categories, or the one above if empty. Those that are missing come last |
 | `favoriteTop` | `[]` | Up to four that a click on the symbol goes through, or the first four in use if empty |

@@ -117,13 +117,17 @@
 	const crowded = $derived(isNarrow || width / 2 + halfNotice * rem > width - taken * rem);
 	const above = $derived(((secondRow ? 2.8 : 0) + 3.6) * rem);
 	const below = 5 * rem;
-	const heading = $derived($searchOpen || folder.filtered ? HEADING * rem : 0);
+	// At the top, each source can have its own heading
+	const sources = $derived($configStore.groupBySource && (folder.sources?.length ?? 0) > 1 ? folder.sources! : []);
+	const folders = $derived(sources.length ? folder.folders.toSorted((a, b) => a.group! - b.group!) : folder.folders);
+	const heading = $derived($searchOpen || folder.filtered || sources.length ? HEADING * rem : 0);
 	// First all folders and then all files, in the order of the lists
 	const groups = $derived.by(() => {
-		const { folders, photos } = folder;
+		const { photos } = folder;
 		if (!$searchOpen) {
+			const bySource = sources.map((title, i) => ({ title, count: folders.filter((x) => x.group === i).length }));
 			return [
-				{ title: 'Folders', count: folders.length },
+				...(sources.length ? bySource.filter((x) => x.count) : [{ title: 'Folders', count: folders.length }]),
 				{ title: videos ? 'Videos' : 'Photos', count: photos.length }
 			];
 		}
@@ -148,8 +152,9 @@
 			return near.map((x) => ({ ...x, index: first + x.index, tile: section.tile }));
 		});
 	}
-	const folderTiles = $derived(between(0, layout.sections.length / 2));
-	const photoTiles = $derived(between(layout.sections.length / 2, layout.sections.length));
+	const folderSections = $derived($searchOpen ? 2 : groups.length - 1);
+	const folderTiles = $derived(between(0, folderSections));
+	const photoTiles = $derived(between(folderSections, groups.length));
 
 	async function loadKind(wanted: string, video: boolean): Promise<api.GalleryFolder> {
 		const answer = await api.getGalleryFolder(bare(wanted), video, undefined, api.isSearch(wanted) ? undefined : bare(wholeAt));
@@ -388,6 +393,19 @@
 		});
 	});
 
+	// With or without headings for the sources, the tiles at the top are in other places
+	const groupedNow = $derived(!!$configStore.groupBySource);
+	let groupedBefore: boolean | undefined;
+	$effect(() => {
+		const changed = groupedBefore !== undefined && groupedBefore !== groupedNow;
+		groupedBefore = groupedNow;
+		if (!changed) return;
+		untrack(() => {
+			places.delete('');
+			if (!id && !viewing) tick().then(() => place(0));
+		});
+	});
+
 	// Other sources. A folder that is still there stays open, and otherwise the one above it opens.
 	const sourcesNow = $derived(`${$configStore.photoSources} ${$configStore.videoSources}`);
 	let sourcesBefore = '';
@@ -556,7 +574,7 @@
 
 	/** Also selects everything between this one and the last one, in the order on screen */
 	function chooseUpTo(id: string) {
-		const ids = [...folder.folders, ...folder.photos].map((x) => x.id);
+		const ids = [...folders, ...folder.photos].map((x) => x.id);
 		const [from, to] = [ids.indexOf(lastChosen), ids.indexOf(id)].sort((a, b) => a - b);
 		if (!chosen.size || from < 0) {
 			if (!chosen.has(id)) choose(id);
@@ -1256,14 +1274,14 @@
 	>
 		<div class="relative" style="height: {layout.height}px">
 			{#if heading}
-				{#each groups as { title, count }, i (title)}
+				{#each groups as { title, count }, i (i)}
 					{#if count}
-						<h2 style="top: {layout.sections[i].top - heading}px; height: {heading}px">{title}</h2>
+						<h2 style="top: {layout.sections[i].top - heading}px; height: {heading}px"><span class="truncate">{title}</span></h2>
 					{/if}
 				{/each}
 			{/if}
-			{#each folderTiles as { index, x, y, tile } (folder.folders[index].id)}
-				{@const { id, name, count, cover, mark, where, source, video, whole } = folder.folders[index]}
+			{#each folderTiles as { index, x, y, tile } (folders[index].id)}
+				{@const { id, name, count, cover, mark, where, source, video, whole } = folders[index]}
 				<div class="cell" data-cell={id} data-hold class:leaving={gone.has(id)} class:trashed={trashed.has(id)} style="left: {x}px; top: {y}px; width: {tile}px; height: {tile}px;">
 				<button
 					type="button"
@@ -1280,7 +1298,7 @@
 							<Icon path={mdiFolderOutline} size="0.75rem" class="flex-none" ariaHidden />
 						{/if}
 						<span class="min-w-0 flex-auto truncate">
-							{#if names}{name}{#if source}<span class="source"> {source}</span>{/if}{/if}
+							{#if names}{name}{#if source && !sources.length}<span class="source"> {source}</span>{/if}{/if}
 						</span>
 						<span class="flex-none">{count.toLocaleString()}</span>
 					</span>
@@ -1310,7 +1328,7 @@
 						aria-label="Delete the folder {name}"
 						title="Delete this folder"
 						onmousedown={keepFocus}
-						onclick={() => ask([folder.folders[index]], [])}
+						onclick={() => ask([folders[index]], [])}
 					>
 						<Icon path={mdiTrashCanOutline} size="1.1rem" ariaHidden />
 					</button>
@@ -1869,6 +1887,7 @@
 		left: 0;
 		display: flex;
 		align-items: center;
+		max-width: 100%;
 		padding: 0 0.6rem;
 		font-size: 0.85rem;
 		opacity: 0.8;

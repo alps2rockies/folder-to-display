@@ -72,7 +72,8 @@ export interface GalleryFolder {
 	path: { id: string; name: string }[]; // from the top to this folder, without its source
 	from?: { id: string; name: string } | null; // its source
 	/** The cover is the id of a photo. The source is only there if another folder has the same name. A whole source can't be marked. */
-	folders: GalleryItem<{ count: number; hidden: number; cover: string; source?: string; whole: boolean }>[];
+	folders: GalleryItem<{ count: number; hidden: number; cover: string; source?: string; group?: number; whole: boolean }>[];
+	sources?: string[]; // the names of all, only at the top. The group of a folder is its place in these.
 	photos: GalleryItem[];
 	filtered: boolean; // only what is marked with the types of "Show only" is listed and counted
 	whole?: boolean; // it was asked for in spite of the filter
