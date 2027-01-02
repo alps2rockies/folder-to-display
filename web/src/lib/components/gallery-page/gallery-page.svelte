@@ -1433,7 +1433,7 @@
 		</div>
 		{#if chosen.size}
 			<div class="chosen" data-bar>
-				<span role="status">{chosen.size.toLocaleString()}<span class="word"> selected</span></span>
+				<span role="status">{chosen.size.toLocaleString()}{' '}<span class="word">selected</span></span>
 				<div class="relative">
 					<button
 						type="button"

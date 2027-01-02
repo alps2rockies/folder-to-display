@@ -351,15 +351,16 @@ export const startIndex = async (folders: string[], photos: string[], large: boo
 
 // The folders that something can be moved to
 export interface MovePlaces {
-	source: string;
-	inside: string; // the path of the folder that they are in, empty for the source itself
+	inside: string; // the place that they are in: a source and the path in it, such as Family/2019. Empty for the list of sources.
+	sources: number; // that can be moved to
+	readOnly: number; // those that can't
 	from: string[]; // the folders that what is moved is in now. Two are enough to know that there are several.
 	folders: { path: string; name: string }[];
 	total: number; // which can be more than are listed
 }
 
-/** The folders in this one, or with a search all folders of the source that have this in their name */
-export const getMovePlaces = async (folders: string[], photos: string[], inside: string, search: string, videos = false): Promise<MovePlaces> =>
+/** The folders in this place, or with a search all that have this in their name. Without a place, it is where these are now. */
+export const getMovePlaces = async (folders: string[], photos: string[], inside: string | undefined, search: string, videos = false): Promise<MovePlaces> =>
 	(await checkedAdminRequest('move/folders', { folders, photos, inside, search, ...kindOf(videos) })).json();
 
 export interface MovePlan {
@@ -369,6 +370,8 @@ export interface MovePlan {
 	others: number; // files that belong to single photos
 	merged: string[]; // names of folders that are already there
 	to: string; // with the source
+	copies: boolean; // at least some have to be copied, because they are on another disk or in another source
+	size: number; // of those, in bytes
 }
 
 /** What would be moved to this folder, or to a new one in it */
