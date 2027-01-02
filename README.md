@@ -26,7 +26,7 @@ It is originally based on the [ImmichFrame](https://github.com/immichFrame/Immic
 - **Shield:** show only one photo source on a screen, at once.
 - **Large view:** zoom, swipe, or play the photos of a folder.
 - **Looks:** six transitions, Day, Night and Automatic mode, seven backgrounds and eleven accent colors.
-- **Settings for each screen,** in a menu on the slideshow or on the admin page.
+- **The same settings on all screens,** in a menu on the slideshow or on the admin page. Each browser remembers how far you zoomed.
 - **Phones and tablets:** touch gestures, full screen, and the screen can be kept on.
 - **Image cache:** photos are resized once and then load quickly. You can limit its size.
 - **Access control:** a token for the screens and a separate password for the admin page.
@@ -158,9 +158,9 @@ admin page, so sign out on shared screens. "Sign out all", or a new `ADMIN_PASSW
 | `/shield` | The app with [the shield](#the-shield) on. It stays on for that screen until you turn it off |
 | `/admin` | The [admin page](#admin-page) |
 | `/duplicates` | The [duplicates](#find-duplicates) that were found. Only for browsers that are signed in at the admin page |
-| `/?authsecret=YOUR_TOKEN&client=kitchen` | A screen with a fixed name. Use it for kiosks that clear their storage, so that they keep their settings |
+| `/?authsecret=YOUR_TOKEN&client=kitchen` | A screen with a fixed name. Use it for kiosks that clear their storage, so that they keep their shield and "Show only". How far they were zoomed is lost then |
 
-Other browsers get a name such as "Screen 3F2A" when they first open the slideshow. You can change it on the admin page.
+Each other browser counts as a screen of its own.
 
 ### Phones and tablets
 
@@ -288,13 +288,28 @@ this order. The one of the current mode is filled. The videos only have one if t
 ### Quick settings
 
 The menu at the top right changes the layout, timing or grid, transition, background, accent color, border size, fill, Keep top (Fill cuts less off the top of photos), Ken Burns,
-2-Up (photos in the grid can take two frames) and Day / Night mode, for that screen only. The buttons beside the screen's name are Full screen (in browsers that allow it), Day / Night mode, and
-Settings, which opens the admin page. In the gallery and on the Picture Wall, it only has what applies there. In the gallery, that includes [Order by date](#order-by-date), which is for all screens.
+2-Up (photos in the grid can take two frames) and Day / Night mode. This is for all screens: at once on this one, and within about a minute on others. Only the layout, the grid size and the picture size of the Picture Wall are for this browser, see [Zoom](#zoom). The buttons at the top are Full screen (in browsers that allow it), Day / Night mode, and
+Settings, which opens the admin page. In the gallery and on the Picture Wall, it only has what applies there. In the gallery, that includes [Order by date](#order-by-date).
 
 ![The quick settings menu over a grid of photos](docs/quick-settings.jpg)
 
 It fades out after 3 seconds without activity, but stays while the mouse is on it, a list is open or an error shows. Going back onto it, or a tap, brings it back.
-It needs the access token but not the admin password.
+It needs the access token but not the admin password, so anyone with the token can change these settings for all screens.
+
+### Zoom
+
+Each browser remembers how far you zoomed, whether you pinch, scroll or use a slider:
+
+| What | Starts with |
+| --- | --- |
+| Slideshow: the layout and the grid size | The ones on the [admin page](#admin-page) |
+| Picture Wall: the picture size | The one on the admin page |
+| Each folder in Photo Folders and Video Folders | The size of the folder above it, or `gallerySize` |
+| Search results, one size for all searches | Tiles of up to 165 pixels |
+| All photos of a folder, opened from a large photo, one size for all folders | Pictures of 60 pixels, or larger if they all fit |
+
+- Changing the layout, grid size or picture size on the admin page applies to all screens again, until you zoom there.
+- Clearing the data of the browser goes back to the start. Zooming into a single photo isn't remembered.
 
 ### Filter menu
 
@@ -303,7 +318,7 @@ The magnifying glass at the top left sets what this screen shows. A dot on it me
 - **Search:** the box is ready to type in as soon as the menu opens. From the third character on, a list shows up to 7 names for each of Photo Folders, Video Folders, Photos and Videos, while what is on screen goes on. Without typing, the menu closes after 30 seconds.
   - **A photo or video** opens over what is on screen. Closing it goes back there, however far you went with the arrows or how often you searched again: the slideshow goes on, a photo comes back, and a video goes on at the same second.
   - **A folder** opens in the gallery at its real place, and Back goes up from there.
-  - **Enter or "Show all results"** opens all of them in the gallery, and also finds names shorter than 3 characters. Its tiles begin at up to 165 pixels wide at each search, whatever the size is elsewhere.
+  - **Enter or "Show all results"** opens all of them in the gallery, and also finds names shorter than 3 characters. Its tiles begin at up to 165 pixels wide, and then keep the size that you choose there.
   - It looks through all photo and video sources that are on, wherever you start it. While "Show only" is on, it only finds what that shows.
   - Capitals and accents make no difference. With several words, all of them have to be in the name.
   - The name of a [favorite](#favorites) category in use, such as Travel, also finds everything marked with it.
@@ -311,8 +326,8 @@ The magnifying glass at the top left sets what this screen shows. A dot on it me
   - The arrows of an open photo go through the photos that were found, and those of a video through the videos. You can mark both together, but not delete them together.
 - **The button left of the search box** is [the shield](#the-shield), which only shows the default source. It is red while it is off.
 - **Show only** has a switch for each category of [favorites](#favorites) that something in the sources of this screen has, in the slideshow, on the Picture Wall and in the photo and video folders. **Everything Marked** (**Everything Marked in Folder** in the photo and video folders) turns on all categories at once. See [Filter by category](#filter-by-category).
-- **Include videos** mixes the videos into the [Picture Wall](#picture-wall). The switch is there on the wall, if there are [video folders](#photo-and-video-folders) to show.
-- **Sources** opens a list with a switch for each photo and video source that is on at the [admin page](#admin-page). Unlike the rest of this menu, these are for all screens, without the admin password.
+- **Include videos** mixes the videos into the [Picture Wall](#picture-wall). It is for all screens. The switch is there on the wall, if there are [video folders](#photo-and-video-folders) to show.
+- **Sources** opens a list with a switch for each photo and video source that is on at the [admin page](#admin-page). Like "Include videos", these are for all screens, without the admin password. "Show only" and the shield are for this screen.
   - A source that is off leaves the slideshow, the Picture Wall, the folders, the search and "Show only": at once on this screen, and within about a minute on others. An open photo or video of it closes.
   - At least one photo source stays on. If the only one left on here is turned off at the admin page or removed from the container, the other photo sources show again.
   - With the shield on, or with nothing to choose from, the section isn't there. The shield shows the default source even if it is off here.
@@ -358,7 +373,7 @@ screen says so. Of the videos, only the Default video source shows. Without one,
   browser remembers it. The wheel over the strip only scrolls the strip. In a folder that isn't indexed yet, the pictures can take a moment the first time.
 - **The whole folder:** the symbol with the small squares shrinks the photo into its place among all photos that the arrows go through, by file name. Click or tap one to open it. The scroll
   wheel zooms at the mouse, and on a touch screen you pinch. The slider at the bottom right does it too. Drag to move, or use the arrow keys or two fingers on a touchpad. The photo you came from has a frame,
-  and the same symbol, X, Escape or Back returns to it. A right click closes both. Large folders open with pictures of 60 pixels, and can be zoomed out to 10. Like the photo, it closes after 30 seconds without input.
+  and the same symbol, X, Escape or Back returns to it. A right click closes both. Large folders open with pictures of 60 pixels at first, and can be zoomed out to 10. The next folder opens with the size that you chose. Like the photo, it closes after 30 seconds without input.
 - **Back to the whole folder:** a click or tap on a photo that you chose there goes back to it, at the same size and place. That also works after you went on to other photos. X, Escape and Back close the photo instead,
   and so does a click or tap beside it.
 - On a touch screen, a tap on any other photo shows or hides the buttons, and never closes it. While zoomed in, that goes for all photos.
@@ -374,9 +389,9 @@ screen says so. Of the videos, only the Default video source shows. Without one,
   number of photos inside, then photos by file name or [by date](#order-by-date). Sources that are turned off, and files the app can't show, are left out.
 - **Go up a folder:** the arrow or a name in the path at the top, Back, Backspace or Escape. On a touch screen, swipe left or right until the arrow is
   full, tap with two fingers, or pinch again at the smallest size. Escape and Back first close what is open.
-- **Size:** pinch, Ctrl and scroll wheel, + and -, or the slider at the bottom right. Each screen remembers it for up to 1,000 folders, but not for search results. Other folders use the size of the one above.
+- **Size:** pinch, Ctrl and scroll wheel, + and -, or the slider at the bottom right. Each browser remembers it for up to 1,000 folders, and one size for all search results. Other folders use the size of the one above.
   Favorites open at the size that was on screen before. Changing it there lasts until you leave them.
-- **Names:** the "i" beside the slider, or I. On touch screens, the symbols for favorites and the trash cans go with them.
+- **Names:** the "i" beside the slider, or I, for all screens. On touch screens, the symbols for favorites and the trash cans go with them.
 - **Controls:** with a mouse, they hide 1.6 seconds after it stops, and the bar shows near the top. On a touch screen, the bar hides when you scroll down, and comes back when you scroll up or
   tap an empty spot. The slider and "i" show while you scroll. All of them stay while something is selected. The bar also stays while the
   tiles don't reach the bottom of the window.
@@ -420,7 +435,7 @@ each time, with the same sources, shield and filter. The wall has no end: after 
 | Mark a photo or video as a [favorite](#favorites) or [delete it](#delete-photos-and-videos) | Hold the right button on it, move to an entry of the list and let go. The wall stands still meanwhile | Open it first |
 
 - On a touch screen, the buttons show after a tap along the top edge, after moving the wall or changing its size, and after closing a photo.
-- The size is that of the longer side of each frame. Each screen remembers it.
+- The size is that of the longer side of each frame. Each browser remembers it.
 - The quick settings have the picture size, frame shape, border size, fill and Keep top. The last four are shared with the slideshow. Turn on Fill for a wall without empty space beside upright photos.
 - Borders get thinner together with small pictures.
 - The cursor hides after 2 seconds without movement, as in the slideshow, but not while a menu is open.
@@ -497,7 +512,7 @@ Going back to an older version keeps the marks, but shows the original names and
 
 #### Filter by category
 
-Turn on categories in the [filter menu](#filter-menu) for one screen, or under "Show only" on the admin page. With all of them off, everything shows.
+Turn on categories in the [filter menu](#filter-menu) for one screen, or under "Show only" on the admin page for the screens that never chose any. With all of them off, everything shows.
 
 - **The menu** only lists categories that at least one photo has, or in the video folders, one video. On a Picture Wall with videos, both count. Photos inside of marked folders count, and with the shield on, only the default source does.
   One that is on without a match is hidden and filters nothing, until something gets that mark. The list is up to date each time you open the menu. The admin page always lists all categories in use.
@@ -511,10 +526,12 @@ Turn on categories in the [filter menu](#filter-menu) for one screen, or under "
 
 ![The admin page, with settings for photos, cache, layout and grid](docs/admin.png)
 
-Under "Settings for", choose **All screens** or one screen. A screen follows the shared settings, except where it has its own, which are marked "own".
-You can also rename it, return it to the shared settings, or remove it. The button beside it switches between Day, Night and Automatic mode.
+The settings are the same on all screens. Only [the shield](#the-shield), "Show only" and [how far you zoomed](#zoom) are for each of them. The button at the top switches between Day, Night and Automatic mode.
 
-**To save,** press Save or Ctrl+S (Cmd+S on a Mac). Back to Media, Sign out, Sign out all and choosing another screen save first too. If that fails,
+**After an update from a version with settings for each screen,** all screens use the ones that were under "All screens". If a screen had its own, **Start from the settings of** offers
+them once, and "Keep the current settings" closes that. The earlier settings stay in `devices.json`.
+
+**To save,** press Save or Ctrl+S (Cmd+S on a Mac). Back to Media, Sign out and Sign out all save first too. If that fails,
 the page stays open and says why. Do the same again to go on without saving.
 
 **Back to Media** and the back button of the browser return to where you opened Settings: the same slideshow, or the same folder at the same place.
@@ -524,7 +541,7 @@ Some changes start the slideshow over, such as another layout.
 If you close or reload the page with unsaved changes, most browsers ask first. Open
 screens pick up changes within a minute.
 
-These are shared by all screens:
+Also on this page:
 
 - **Photo sources** and **Video sources:** which folders are shown. New ones start turned on, and at least one photo source has to stay on.
   Screens follow within about a minute. Those that are on can also be turned off in the [filter menu](#filter-menu), and then have "Off in the filter menu" beside them here.
@@ -580,7 +597,7 @@ The admin page is the easiest way to change settings. They are stored in `/confi
 | File | Contents |
 | --- | --- |
 | `config.json` | The shared settings, listed below. Restart the container after editing it by hand |
-| `devices.json` | The screens, with their names and own settings |
+| `devices.json` | The screens, with their shield and "Show only", and settings of their own from older versions |
 | `sessions.json` | Admin sign-ins, stored as hashes and not as passwords |
 | `deleted.json`, `deleted-together/` | The list of deleted media that can be put back |
 | `favorites.json` | The marked photos and folders |

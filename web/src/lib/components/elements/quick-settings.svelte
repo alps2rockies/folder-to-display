@@ -20,6 +20,7 @@
 	import ColorSlider from './color-slider.svelte';
 	import StepSlider from './step-slider.svelte';
 	import { configStore } from '$lib/stores/config.store';
+	import { splitZoom } from '$lib/stores/zoomLevels';
 	import { canMove, FRAME_SHAPES, frameShape, GRID_SIZES } from '$lib/constants/grid';
 	import { layouts } from '$lib/constants/pinch';
 	import { WALL_SIZE, wallSizes } from '$lib/constants/wall';
@@ -81,7 +82,6 @@
 	let modeListOpen = $state(false);
 	const buttonsShown = $derived(open || modeListOpen || ($galleryOpen ? $galleryBars : buttonVisible));
 	$effect(() => menuButtonShown.set(buttonsShown));
-	let screenName = $state('');
 	let message = $state('');
 	let unsaved: api.ClientSettingsDto = $state({});
 	let values = $derived({ ...$configStore, ...unsaved });
@@ -103,6 +103,8 @@
 	});
 	const background = $derived($galleryOpen ? inGallery(values.background) : values.background);
 	const isGrid = $derived(values.layout === 'grid');
+	// Zooming changes these too
+	const onlyHere = $derived($currentMode === 'wall' ? 'The picture size is' : $galleryOpen ? '' : isGrid ? 'The layout and grid size are' : 'The layout is');
 	const byDate = $derived((values.folderOrder ?? 'name') !== 'name');
 
 	// The slider position nearest to a time that was typed on the admin page
@@ -284,16 +286,11 @@
 		}
 	}
 
-	async function toggle() {
+	function toggle() {
 		if (open) return close();
 		open = true;
 		message = '';
 		onActivity();
-		try {
-			screenName = (await api.getDevice()).name;
-		} catch (err) {
-			message = (err as Error).message;
-		}
 	}
 
 	function close() {
@@ -335,10 +332,11 @@
 		saving = saving.then(async () => {
 			const changes = $state.snapshot(unsaved);
 			if (!Object.keys(changes).length) return;
+			const { zoom, others } = splitZoom(changes);
 			try {
-				const config = await api.saveDeviceSettings(changes);
+				if (Object.keys(zoom).length) configStore.zoom(zoom);
+				if (Object.keys(others).length) configStore.ps(await api.saveDeviceSettings(others));
 				message = '';
-				configStore.ps(config);
 			} catch (err) {
 				message = `Not saved. ${(err as Error).message}`;
 			}
@@ -977,7 +975,7 @@
 			<div>
 				<div class="flex items-start gap-2">
 					<h2 class="min-w-0 flex-auto self-center text-lg font-semibold wrap-break-word">
-						{screenName || 'This screen'}
+						Quick settings
 					</h2>
 					{#if canFullscreen}
 						<button
@@ -1005,7 +1003,7 @@
 					<a
 						id="settings"
 						class="action flex-none"
-						href="/admin#this-screen"
+						href="/admin"
 						title="Settings"
 						aria-label="Settings"
 						onclick={openAdmin}
@@ -1013,7 +1011,7 @@
 						<Icon path={mdiCog} size="1.5rem" ariaHidden />
 					</a>
 				</div>
-				<p class="mt-1 text-sm opacity-75">Changes apply to this screen only.</p>
+				<p class="mt-1 text-sm opacity-75">Changes apply to all screens{onlyHere ? `. ${onlyHere} only for this browser` : ''}.</p>
 			</div>
 
 			<div class="flex flex-col gap-2">
@@ -1081,7 +1079,6 @@
 							</select>
 						{/if}
 					</div>
-					<p class="mt-1 text-sm opacity-75">The order applies to all screens.</p>
 				</div>
 			{:else}
 			<label class="row">

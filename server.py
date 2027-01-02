@@ -34,6 +34,7 @@ DEFAULTS = {
     "cacheLimit": 0, "maxImageSize": 2560, "rescanMode": "every", "rescanSeconds": 3600, "rescanAt": "03:00", "photosProcessed": 4,
     "sourcesOff": [], "defaultSource": "", "destructive": False,
     "videoSourcesOff": [], "defaultVideoSource": "",
+    "startChosen": False,  # whether the admin page was told which settings all screens start with, see Devices
     "sourcesHidden": [], "videoSourcesHidden": [],  # by the filter menu, which only has those that are on
 }
 # Features the folder version does not have
@@ -2909,7 +2910,7 @@ def byte_range(header, size):
     return start, end - start + 1
 
 
-BOOLEANS = ("galleryNames", "favoritesFlat", "destructive", "defaultOnly", "keepAwake", "gridWideCells", "kenBurns", "imageFill", "keepTop", "wallVideos", "wallMotion", "showAlbumName")
+BOOLEANS = ("startChosen", "galleryNames", "favoritesFlat", "destructive", "defaultOnly", "keepAwake", "gridWideCells", "kenBurns", "imageFill", "keepTop", "wallVideos", "wallMotion", "showAlbumName")
 NUMBERS = {"gridSpeed": (1, 500), "photoTime": (1, 3600), "fadeTime": (0, 5), "photosAtOnce": (1, 40),
            "interval": (1, 3600), "transitionDuration": (0, 5), "gridInterval": (0.1, 5), "gridChangeCount": (1, 30),
            "gridColumns": (1, 20), "gridRows": (1, 20), "gridSize": (1, 22), "gallerySize": (2, 24), "wallSize": (10, 1500),
@@ -2919,7 +2920,7 @@ INTEGERS = ("gallerySize", "wallSize", "gridSpeed", "photosAtOnce", "gridColumns
             "rescanSeconds", "photosProcessed")
 TENTHS = ("photoTime", "fadeTime", "transitionDuration", "gridInterval", "cacheLimit")
 AUTOMATIC = {"fadeTime": 1, "photosAtOnce": 1}  # one beta stored None, which now means these
-SERVER_ONLY = ("cacheLimit", "maxImageSize", "rescanMode", "rescanSeconds", "rescanAt", "photosProcessed", "sourcesOff", "defaultSource", "videoSourcesOff", "defaultVideoSource", "sourcesHidden", "videoSourcesHidden", "destructive", "favoriteOrder", "favoriteKept", "favoriteLooks")  # about the server, so not part of what a screen gets or stores
+SERVER_ONLY = ("cacheLimit", "maxImageSize", "rescanMode", "rescanSeconds", "rescanAt", "photosProcessed", "sourcesOff", "defaultSource", "videoSourcesOff", "defaultVideoSource", "sourcesHidden", "videoSourcesHidden", "destructive", "favoriteOrder", "favoriteKept", "favoriteLooks", "startChosen")  # about the server, so not part of what a screen gets or stores
 FRAME_SHAPES = {"9:16": 9 / 16, "2:3": 2 / 3, "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1,
                 "5:4": 5 / 4, "4:3": 4 / 3, "3:2": 3 / 2, "16:9": 16 / 9}
 CHOICES = {"gridShape": tuple(FRAME_SHAPES), "layout": ("single", "splitview", "tripleview", "quadview", "grid"), "style": ("none", "solid", "transition", "blur"),
@@ -3162,28 +3163,25 @@ def convert_accent(old):
     return {"accent": nearest if position else "contrast"}
 
 
-# What a screen's own menu may change. It needs only the access token, not the admin password.
-QUICK_SETTINGS = ("transition", "gridSpeed", "photoTime", "fadeTime", "layout", "gridSize", "gridShape",
-                  "kenBurns", "imageFill", "keepTop", "theme", "background", "accent",
-                  "borderSize", "gridWideCells", "defaultOnly", "gallerySize", "galleryNames", "wallSize", "wallVideos", "wallMotion",
-                  "favoritesFlat", "favoriteFilter")
-
-
-# These are the same on all screens, and can be changed on each of them and on the admin page
-SHARED_QUICK_SETTINGS = ("folderOrder",)
+# What each screen has for itself. Everything else is the same on all of them.
+OWN_SETTINGS = ("defaultOnly", "favoriteFilter", "favoritesFlat")
+# What the menus of a screen may change for all of them. They need only the access token, not the admin password.
+QUICK_SETTINGS = ("transition", "gridSpeed", "photoTime", "fadeTime", "gridShape", "kenBurns", "imageFill", "keepTop",
+                  "theme", "background", "accent", "borderSize", "gridWideCells", "galleryNames", "wallVideos", "wallMotion",
+                  "folderOrder")
 
 
 class Devices:
-    """Screens that have opened the slideshow, each with a name and its own settings.
+    """Screens that have opened the slideshow, each with what is only for itself, as in OWN_SETTINGS.
 
-    Only settings that differ on purpose are stored, so everything else follows the shared ones.
+    Screens of older versions had all kinds of settings of their own. Those stay in the file, for going
+    back to an older version and for the admin page, which offers them as a start for the shared ones.
     """
     LIMIT = 200
     SAVE_SEEN = 86400  # "last seen" alone is written once a day, to spare the disk
 
     def __init__(self, path):
         self.path, self.items, self.saved = path, {}, time.time()
-        self.views = {}  # what each screen last said it shows; not saved
         self.lock = threading.Lock()
         if not path.exists():
             return
@@ -3245,10 +3243,11 @@ class Devices:
         if not re.fullmatch(r"[\w. -]{1,64}", key):
             return None
         if len(self.items) >= self.LIMIT:
-            unused = [k for k, v in self.items.items() if not v["settings"] and v["name"] == self.default_name(k)]
+            # A shield only comes off on purpose. Those with the least to lose go first.
+            unused = [k for k, v in self.items.items() if not v["settings"].get("defaultOnly")]
             if not unused:
                 return None
-            del self.items[min(unused, key=lambda k: self.items[k]["seen"])]
+            del self.items[min(unused, key=lambda k: (bool(self.items[k]["settings"]), self.items[k]["seen"]))]
         self.items[key] = {"name": self.default_name(key), "seen": time.time(), "settings": {}}
         return self.items[key]
 
@@ -3266,48 +3265,29 @@ class Devices:
                 if new or time.time() - self.saved > self.SAVE_SEEN:
                     self.save()
 
-    def name(self, key):
-        with self.lock:
-            return self.items[key]["name"] if key in self.items else ""
-
     def settings(self, key):
         with self.lock:
-            return dict(self.items[key]["settings"]) if key in self.items else {}
+            own = self.items[key]["settings"] if key in self.items else {}
+            return {k: own[k] for k in OWN_SETTINGS if k in own}
 
-    def update(self, key, changes=None, name=None, reset=False):
+    def update(self, key, changes):
         with self.lock:
             device = self.register(key)
             if not device:
-                raise ValueError("This screen can't be saved. Remove unused screens on the admin page.")
-            if name is not None:
-                name = name.strip() if isinstance(name, str) else ""
-                if not 0 < len(name) <= 40 or not name.isprintable():
-                    raise ValueError("The name must have 1 to 40 characters")
-                device["name"] = name
-            if reset:  # except for the shield, which only comes off on purpose
-                device["settings"] = {k: v for k, v in device["settings"].items() if k == "defaultOnly"}
-            device["settings"].update(changes or {})
+                raise ValueError("This screen can't be saved, because too many others have the shield on.")
+            device["settings"].update(changes)
             self.save()
 
-    def report(self, key, view):
-        sizes = {k: view.get(k) for k in ("width", "height", "photos")}
-        if not all(type(v) is int and 0 < v <= 20000 for v in sizes.values()):
-            raise ValueError("Invalid screen size")
-        grid = validate({k: view.get(k) for k in ("gridSize", "gridShape", "gridWideCells")})
+    def starts(self, settings):
+        """The screens with settings of their own from older versions that differ from the shared ones."""
+        found = []
         with self.lock:
-            if key in self.items:
-                self.views[key] = {**sizes, **grid}
-
-    def remove(self, key):
-        with self.lock:
-            self.views.pop(key, None)
-            if self.items.pop(key, None):
-                self.save()
-
-    def listing(self):
-        with self.lock:
-            return sorted(({"id": k, **v, "settings": dict(v["settings"]), "view": self.views.get(k)} for k, v in self.items.items()),
-                          key=lambda d: d["name"].lower())
+            for key, item in self.items.items():
+                own = {k: v for k, v in item["settings"].items()
+                       if k in DEFAULTS and k not in (*OWN_SETTINGS, *SERVER_ONLY) and v != settings[k]}
+                if own:
+                    found.append({"id": key, "name": item["name"], "seen": item["seen"], "settings": own})
+        return sorted(found, key=lambda x: -x["seen"])
 
 
 class Sessions:
@@ -3411,7 +3391,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                        "scanned": library.scanned, "clock": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"), "sources": library.listing(),
                        "problem": library.problem(), "looking": library.looking(),
                        "videoSources": videos.listing(), "videosLooking": videos.looking(), "deleteProblem": trash.problem(), "deleted": len(trash.listing()),
-                       "duplicates": duplicates.summary(library), "devices": devices.listing(), "cache": cache.usage()})
+                       "duplicates": duplicates.summary(library), "starts": [] if settings["startChosen"] else devices.starts(settings), "cache": cache.usage()})
 
         def config_for(self, client):
             own = devices.settings(client)
@@ -3421,7 +3401,8 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             video_name = settings["defaultVideoSource"]
             wanted, shielded = self.wanted(client), self.default_only(client)
             return {**shown, "favoriteDetails": [look_of(x, settings) for x in library.types] if self.authorized() else [],  # their names can be private
-                    "favoriteFilter": list(wanted), "defaultOnly": shielded, "tokenMissing": not token,
+                    "favoriteFilter": list(wanted), "defaultOnly": shielded, "sharedSettings": True,  # a page of an older version loads again because of it
+                    "tokenMissing": not token,
                     "defaultSource": self.hint(name), "defaultVideoSource": self.hint(video_name),
                     # These change with the sources that are on. The shield has only the default ones.
                     "photoSources": "" if shielded else self.hint(json.dumps(sorted(library.off))),
@@ -3455,7 +3436,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             """The photos and videos of the Picture Wall. The filter goes for both, unless it matches nothing at all."""
             shielded, wanted = self.default_only(client), self.wanted(client)
             photos = library.playing(shielded, wanted)
-            if not self.config_value(client, "wallVideos"):
+            if not settings["wallVideos"]:
                 return photos, []
             if not wanted:
                 return photos, videos.on_wall(shielded)
@@ -3465,10 +3446,6 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             if clips:
                 return [], clips
             return photos, videos.on_wall(shielded) if photos else []  # nothing yet, while favorites are looked for
-
-        @staticmethod
-        def config_value(client, key):
-            return devices.settings(client).get(key, settings[key])
 
         def show_wall(self, client, known):
             """The ids of all photos for the Picture Wall, and then of the videos, 16 bytes each. Before them are 4 bytes
@@ -3505,9 +3482,6 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             # Other websites can't send this type, which matters when no access token is set
             if self.headers.get_content_type() != "application/json":
                 raise ValueError("Expected JSON")
-            if path == "/api/Screen":
-                devices.report(client, self.read_json())
-                return self.json({})
             if path == "/api/Sources":
                 return self.turn_source(self.read_json(), client)
             if path == "/api/Wall":
@@ -3525,12 +3499,12 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                     return self.json({"folders": folders, "photos": photos})
                 return self.json({"photos": library.still_playing(photos, self.default_only(client), self.wanted(client))})
             changes = validate(self.read_json())
-            blocked = [key for key in changes if key not in (*QUICK_SETTINGS, *SHARED_QUICK_SETTINGS)]
+            blocked = [key for key in changes if key not in (*OWN_SETTINGS, *QUICK_SETTINGS)]
             if blocked:
                 raise ValueError(f"Only the admin page can change {blocked[0]}")
             if not library.has_shield():
                 changes.pop("defaultOnly", None)
-            shared = {key: changes.pop(key) for key in SHARED_QUICK_SETTINGS if key in changes}
+            shared = {key: changes.pop(key) for key in QUICK_SETTINGS if key in changes}
             if shared:
                 self.save_shared(shared)
             if changes or not shared:
@@ -3815,7 +3789,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             url = urlsplit(self.path)
             path = url.path
             try:
-                if path in ("/api/Device", "/api/Screen", "/api/Favorites", "/api/Playing", "/api/Wall", "/api/Sources"):
+                if path in ("/api/Device", "/api/Favorites", "/api/Playing", "/api/Wall", "/api/Sources"):
                     return self.from_screen(path, parse_qs(url.query).get("clientIdentifier", [""])[0])
                 if path == "/api/admin/login":
                     if self.is_admin(signing_in=True):
@@ -3837,18 +3811,6 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                     if "sourcesOff" in changes and library.sources and set(library.sources) <= set(changes["sourcesOff"]):
                         raise ValueError("At least one photo source must stay on")
                     self.save_shared(changes)
-                elif path in ("/api/admin/device", "/api/admin/device/remove"):
-                    body = self.read_json()
-                    key = body.get("id")
-                    if key not in [d["id"] for d in devices.listing()]:
-                        raise ValueError("That screen is no longer in the list")
-                    if path.endswith("/remove"):
-                        devices.remove(key)
-                    else:
-                        changes, reset = validate(body.get("settings", {})), body.get("reset") is True
-                        if any(k in changes for k in (*SERVER_ONLY, *SHARED_QUICK_SETTINGS, "favoriteTypes", "favoriteTop")):
-                            raise ValueError("The photo, folder order, cache and favorite category settings are shared by all screens")
-                        devices.update(key, changes, body.get("name"), reset)
                 elif path == "/api/admin/delete":
                     return self.delete_photo(self.read_json())
                 elif path in ("/api/admin/delete-many", "/api/admin/delete-many/plan"):
@@ -3936,8 +3898,6 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                     return self.send_video(parts[2], query)
                 if parts[0] == "api" and not self.authorized():
                     return self.send(b"Unauthorized", "text/plain", 401)
-                if parts == ["api", "Device"]:
-                    return self.json({"name": devices.name(client)})
                 if parts == ["api", "Cache"]:
                     return self.json({"resizing": cache.resizing})
                 if parts == ["api", "Wall"]:

@@ -46,9 +46,6 @@
   .symbol, .symbol svg { display: block; flex: none; width: 1.4rem; height: 1.4rem; }
   .types label > span:last-child { min-width: 0; overflow-wrap: anywhere; }
   .types label:has(:disabled) { opacity: .6; }
-  .own { font-weight: 600; }
-  .own > span:first-child::after { content: "own"; font-size: .7rem; font-weight: 400; padding: .1rem .4rem; border: 1px solid; border-radius: 1rem; margin-left: .5rem; }
-  #target { flex: 1; min-width: 0; max-width: 20rem; }
   /* Checkboxes side by side, each in front of its text */
   .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1rem; }
   .pair .field { flex-direction: row-reverse; justify-content: flex-end; gap: .75rem; }
@@ -60,7 +57,6 @@
   /* The main sliders: "Text: value" with the full width below for the slider */
   .stacked { flex-wrap: wrap; justify-content: flex-start; gap: .3rem; }
   .stacked > span:first-child::after { content: ":"; }
-  .stacked.own > span:first-child::after { content: "own"; }
   .stacked output { margin: 0; }
   .stacked input:not([type=checkbox]) { width: 100%; flex: none; margin: 0; }
   .steps { display: flex; align-items: center; gap: .75rem; width: 100%; }
@@ -138,18 +134,21 @@
 <div id="panel" hidden>
   <form id="settings" novalidate>
     <fieldset>
-      <legend>Screens</legend>
+      <legend>All screens</legend>
       <div class="field">
-        <label class="grow">Settings for <select id="target"></select></label>
+        <span class="grow">These settings are the same on all screens.</span>
         <button type="button" id="theme"></button>
       </div>
-      <p class="hint" id="target-hint"></p>
-      <div id="device" hidden>
-        <label>Screen name <input id="name" maxlength="40"></label>
+      <p class="hint">Each browser remembers how far it was zoomed in. Changing the layout, the grid size or the picture size of the Picture Wall here applies to all of them, until they are zoomed again.</p>
+      <div id="start" hidden>
+        <label>Start from the settings of <select id="start-from"></select></label>
+        <p class="hint" id="start-hint"></p>
+        <div class="buttons">
+          <button type="button" id="start-use">Use these</button>
+          <button type="button" id="start-keep">Keep the current settings</button>
+        </div>
       </div>
       <div class="buttons">
-        <button type="button" id="reset">Use shared settings</button>
-        <button type="button" id="remove">Remove screen</button>
         <button>Save</button>
       </div>
     </fieldset>
@@ -204,7 +203,7 @@
       <button type="button" id="open">Back to Media</button>
       <button type="button" id="logout">Sign out</button>
       <button type="button" id="logout-all">Sign out all</button>
-      <p class="hint">These save your changes first, and so does choosing another screen. Ctrl+S saves at any time.</p>
+      <p class="hint">These save your changes first. Ctrl+S saves at any time.</p>
     </div>
   </form>
 </div>
@@ -273,31 +272,22 @@ function accentOn(name, background) {
   return onDark ? "#ffffff" : "#000000";
 }
 
-// How many photos the chosen grid shows. Screens report their number, which depends on how many
-// photos take two frames. Anything else is an estimate, for a 16:9 screen if the size isn't known.
+// How many photos the chosen grid shows on a 16:9 screen. It is an estimate if photos can take two frames.
 function photoCount(gridSize = read(inputs.gridSize)) {
-  const device = data.devices.find((item) => item.id === target);
-  const view = device && device.view;
-  const now = { gridSize, gridShape: read(inputs.gridShape), gridWideCells: read(inputs.gridWideCells) };
-  if (view && Object.keys(now).every((key) => now[key] === view[key])) return { photos: view.photos, about: false, known: true };
-  const { width, height } = view || { width: 1920, height: 1080 };
+  const [width, height] = [1920, 1080];
   // The same numbers as in web/src/lib/constants/grid.ts
-  const frames = ({ gridSize, gridShape, gridWideCells }) => {
-    const ratio = SHAPES[gridShape];
-    const side = Math.max(Math.max(width, height) / gridSize, Math.sqrt((width * height) / 288));
-    const columns = Math.max(1, Math.round(width / (side * Math.sqrt(ratio))));
-    const rows = Math.max(1, Math.round(height / (side / Math.sqrt(ratio))));
-    return [columns * rows, gridWideCells && ((ratio < 1 && columns > 1) || (ratio > 1 && rows > 1))];
-  };
-  const [total, doubles] = frames(now);
-  const photos = Math.max(1, Math.round(total / (doubles ? 1.5 : 1)));
-  return { photos, about: doubles, known: !!view };
+  const ratio = SHAPES[read(inputs.gridShape)];
+  const side = Math.max(Math.max(width, height) / gridSize, Math.sqrt((width * height) / 288));
+  const columns = Math.max(1, Math.round(width / (side * Math.sqrt(ratio))));
+  const rows = Math.max(1, Math.round(height / (side / Math.sqrt(ratio))));
+  const about = read(inputs.gridWideCells) && ((ratio < 1 && columns > 1) || (ratio > 1 && rows > 1));
+  return { photos: Math.max(1, Math.round((columns * rows) / (about ? 1.5 : 1))), about };
 }
 
 function photoCountText(gridSize) {
   if (!data) return "";
-  const { photos, about, known } = photoCount(gridSize);
-  return `${about ? "about " : ""}${photos} ${photos === 1 ? "photo" : "photos"}${known ? "" : " on a 16:9 screen"}`;
+  const { photos, about } = photoCount(gridSize);
+  return `${about ? "about " : ""}${photos} ${photos === 1 ? "photo" : "photos"} on a 16:9 screen`;
 }
 
 // What the timing settings lead to: the same numbers as in web/src/lib/constants/timing.ts
@@ -374,12 +364,12 @@ const GROUPS = {
   ],
   Favorites: [
     ["favoriteOrder", "Order of the categories", "order"], // changed with the arrows in the list below
-    ["favoriteTypes", "Categories in use, in order (for all screens)", "types"],
-    ["favoriteTop", "Top categories for clicking (up to 4, for all screens)", "types"],
-    ["favoriteFilter", "Show only (nothing ticked shows everything)", "types"],
+    ["favoriteTypes", "Categories in use, in order", "types"],
+    ["favoriteTop", "Top categories for clicking (up to 4)", "types"],
+    ["favoriteFilter", "Show only, on screens that haven't chosen it themselves (nothing ticked shows everything)", "types"],
   ],
   Folders: [
-    ["folderOrder", "Order of photos and videos (for all screens)", [["name", "File name"], ["newest", "Date, newest first"], ["oldest", "Date, oldest first"]]],
+    ["folderOrder", "Order of photos and videos", [["name", "File name"], ["newest", "Date, newest first"], ["oldest", "Date, oldest first"]]],
   ],
   "When the app opens": [
     ["openIn", "Open the app in", [["slideshow", "Slideshow"], ["gallery", "Photo Folders"], ["videos", "Video Folders"], ["wall", "Picture Wall"]]],
@@ -634,7 +624,7 @@ for (const [title, fields] of Object.entries(GROUPS)) {
   sections[title] = set;
   if (title === "Favorites") {
     set.append(Object.assign(document.createElement("p"), { className: "hint", textContent:
-      "Clicking a photo's symbol goes through the top categories and then removes the mark. Holding it offers all. Photos keep the categories you turn off. Each screen can change Show only in its own menu." }),
+      "Clicking a photo's symbol goes through the top categories and then removes the mark. Holding it offers all. Photos keep the categories you turn off. Show only is for each screen, in its filter menu." }),
       Object.assign(document.createElement("p"), { className: "hint", id: "dropped", hidden: true }));
   }
   if (title === "Phones and tablets") {
@@ -750,7 +740,7 @@ function showLayout() {
   transition.exact = isGrid && chosen === "crossfade" ? chosen : undefined;
   transition.value = transition.exact ? "fade" : chosen;
 }
-const SERVER_ONLY = ["cacheLimit", "maxImageSize", "rescanMode", "rescanSeconds", "rescanAt", "photosProcessed", "destructive", "favoriteOrder", "favoriteTypes", "favoriteTop", "folderOrder"]; // shared by all screens
+const START_NAMES = { theme: "Day or Night mode", galleryNames: "Names in folders", gallerySize: "Photo size in folders" }; // the settings that have no field here
 
 let data = null; // the server's last answer
 // The photo sources and the video sources. Not saved yet are `edits`, which are name: on or off, and `chosen`,
@@ -760,12 +750,10 @@ const KINDS = [
   { list: "videoSources", word: "video", off: "videoSourcesOff", main: "defaultVideoSource", edits: {}, chosen: undefined },
 ];
 const forgetSources = () => KINDS.forEach((kind) => Object.assign(kind, { edits: {}, chosen: undefined }));
-let target = ""; // id of the screen being edited, or "" for the shared settings
 let thisScreen = "";
 try {
   thisScreen = JSON.parse(localStorage.getItem("clientIdentifier")) || "";
 } catch { /* this browser has never shown the slideshow */ }
-if (location.hash === "#this-screen") target = thisScreen;
 
 // A sign-in the server can end, not the password
 let session = localStorage.getItem("adminSession") || sessionStorage.getItem("adminSession") || "";
@@ -815,18 +803,8 @@ function read(input) {
 const valueAt = (input, position) => (input.choices ? input.choices[position] : Number(position));
 
 function render() {
-  const device = data.devices.find((item) => item.id === target);
-  if (!device) target = "";
-  $("target").replaceChildren(new Option("All screens (shared settings)", ""), ...data.devices.map((item) =>
-    new Option(item.name + (item.id === thisScreen ? " (this browser)" : ""), item.id)));
-  $("target").value = target;
-  $("device").hidden = $("reset").hidden = $("remove").hidden = !device;
-  $("name").required = !!device;
-  $("name").value = device ? device.name : "";
-  $("target-hint").textContent = device
-    ? `Last seen ${new Date(device.seen * 1000).toLocaleString()}. "Own" settings apply only to this screen.`
-    : "Applies to screens without their own setting.";
-  const values = { ...data.settings, ...(device && device.settings) };
+  const values = data.settings;
+  showStart();
   for (const [key, input] of Object.entries(inputs)) {
     if (input.type === "checkbox") input.checked = values[key];
     else if (input.type === "range") {
@@ -837,7 +815,6 @@ function render() {
       input.value = values[key] ?? "";
     }
     input.shown = read(input);
-    labels[key].classList.toggle("own", !!device && key in device.settings);
   }
   // After all values are in place, because some texts depend on several
   for (const input of Object.values(inputs)) if (input.oninput) input.oninput();
@@ -862,18 +839,22 @@ function nearest(choices, value) {
   return distances.indexOf(Math.min(...distances));
 }
 
-// Keeps the photo count of the chosen screen up to date
-setInterval(async () => {
-  if (!session || !target || document.hidden || $("panel").hidden) return;
-  try {
-    const response = await fetch("/api/admin/settings", { headers: { Authorization: "Bearer " + session } });
-    if (!response.ok || !data) return;
-    const { devices } = await response.json();
-    for (const device of data.devices) device.view = devices.find((item) => item.id === device.id)?.view;
-    inputs.gridSize.oninput();
-    showTiming();
-  } catch { /* try again next time */ }
-}, 20000);
+// Before the settings were the same everywhere, each screen had its own. One of them can be the start.
+function showStart() {
+  const chosen = $("start-from").value;
+  $("start").hidden = !data.starts.length;
+  $("start-from").replaceChildren(...data.starts.map(({ id, name }) => new Option(name + (id === thisScreen ? " (this browser)" : ""), id)));
+  const first = [chosen, thisScreen].find((id) => data.starts.some((x) => x.id === id));
+  if (first) $("start-from").value = first;
+  showStartHint();
+}
+
+function showStartHint() {
+  const start = data.starts.find((x) => x.id === $("start-from").value);
+  if (!start) return;
+  const names = Object.keys(start.settings).map((key) => START_NAMES[key] ?? labels[key]?.querySelector("span").textContent.replace(/ \(.*/, "")).filter(Boolean);
+  $("start-hint").textContent = `This screen had its own settings before, and was last seen ${new Date(start.seen * 1000).toLocaleString()}. Different from the current ones: ${names.join(", ")}.`;
+}
 
 // Counts the photos up after a start of the server
 setInterval(async () => {
@@ -992,7 +973,6 @@ async function run(path, body, done) {
 async function runKeepingEdits(path, body, done, keys = Object.keys(inputs)) {
   const edits = keys.map((key) => inputs[key]).filter((input) => read(input) !== input.shown)
     .map((input) => [input, input.type === "checkbox" ? input.checked : input === inputs.transition ? read(input) : input.value]);
-  const name = $("name").value;
   const before = KINDS.map(({ edits, chosen }) => ({ edits, chosen }));
   const worked = await run(path, body, done);
   KINDS.forEach((kind, i) => Object.assign(kind, before[i]));
@@ -1002,7 +982,6 @@ async function runKeepingEdits(path, body, done, keys = Object.keys(inputs)) {
     input[input.type === "checkbox" ? "checked" : "value"] = value;
     if (input.oninput) input.oninput();
   }
-  if (target) $("name").value = name;
   showAccent();
   showLayout();
   return worked;
@@ -1027,8 +1006,7 @@ $("login").onsubmit = async (event) => {
   run("settings");
 };
 
-const isRenamed = () => !!target && $("name").value !== data.devices.find((item) => item.id === target)?.name;
-const hasChanges = () => isRenamed() || Object.values(inputs).some((input) => read(input) !== input.shown)
+const hasChanges = () => Object.values(inputs).some((input) => read(input) !== input.shown)
   || Object.keys(changedSources()).length > 0;
 
 // Returns whether everything is saved. If not, the edits are still there and the message says why.
@@ -1040,19 +1018,11 @@ async function save() {
     $("message").textContent = `${wrong.labels[0].textContent.trim()}: ${wrong.validationMessage}`;
     return false;
   }
-  const own = {}, shared = changedSources();
+  const changes = changedSources();
   for (const [key, input] of Object.entries(inputs)) {
-    // Only what was changed, so that a screen follows the shared settings otherwise
-    if (read(input) === input.shown) continue;
-    (target && !SERVER_ONLY.includes(key) ? own : shared)[key] = input.isList ? listOf(input) : read(input);
+    if (read(input) !== input.shown) changes[key] = input.isList ? listOf(input) : read(input);
   }
-  const done = "Saved. Frames will update within a minute.";
-  // The shared settings aren't part of a screen's, so they are saved on their own
-  if (isRenamed() || Object.keys(own).length) {
-    const body = { id: target, name: $("name").value, settings: own };
-    if (!await runKeepingEdits("device", body, done, SERVER_ONLY)) return false;
-  }
-  return !Object.keys(shared).length || run("settings", shared, done);
+  return run("settings", changes, "Saved. Frames will update within a minute.");
 }
 
 // Nothing can be changed meanwhile, because the page shows the server's answer after that
@@ -1082,7 +1052,7 @@ $("settings").addEventListener("input", () => ($("message").textContent = "")); 
 // Saves before something that would lose the edits. If that fails, the same again does it without saving.
 let failed = ""; // what was tried, and with which edits
 async function saveBefore(what, action) {
-  const attempt = () => JSON.stringify([what, target, $("name").value, Object.values(inputs).map(read), KINDS]);
+  const attempt = () => JSON.stringify([what, Object.values(inputs).map(read), KINDS]);
   if (failed !== attempt()) {
     if (!await saveNow()) {
       if (!session) return; // the sign-in has ended
@@ -1103,18 +1073,9 @@ window.addEventListener("beforeunload", (event) => {
   event.returnValue = true; // for older browsers
 });
 
-$("target").onchange = () => {
-  const next = $("target").value, name = $("target").selectedOptions[0].text;
-  $("target").value = target; // until the edits are saved
-  saveBefore(`open ${name}`, () => {
-    target = next;
-    forgetSources();
-    render();
-  });
-};
 $("theme").onclick = () => {
   const theme = MODES[mode].next;
-  runKeepingEdits(target ? "device" : "settings", target ? { id: target, settings: { theme } } : { theme },
+  runKeepingEdits("settings", { theme },
     "Saved. Frames will update within a minute.");
 };
 // Also used by the page that this one is open over, for the back button of the browser
@@ -1134,9 +1095,14 @@ $("open").onclick = $("open-signed-out").onclick = () => goBack(() => {
   leaving = true;
   location.href = "/";
 });
-$("reset").onclick = () => runKeepingEdits("device", { id: target, reset: true }, "This screen now follows the shared settings.", SERVER_ONLY);
-$("remove").onclick = () => runKeepingEdits("device/remove", { id: target },
-  "Removed. A screen that is still open comes back with the shared settings.", SERVER_ONLY);
+$("start-from").onchange = showStartHint;
+$("start-use").onclick = () => {
+  const { settings } = data.starts.find((x) => x.id === $("start-from").value);
+  // What was edited here and is part of it would hide it
+  runKeepingEdits("settings", { ...settings, startChosen: true }, "All screens now have these settings, within a minute.",
+    Object.keys(inputs).filter((key) => !(key in settings)));
+};
+$("start-keep").onclick = () => runKeepingEdits("settings", { startChosen: true }, "All screens keep the current settings.");
 for (const button of document.querySelectorAll("[data-action]")) {
   button.onclick = () => runKeepingEdits(button.dataset.action, {}, "Done.");
 }

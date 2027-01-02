@@ -68,8 +68,6 @@ const deviceRequest = async (body?: string, path = '/api/Device', values: Record
 	return res.json();
 };
 
-export const getDevice = (): Promise<{ name: string }> => deviceRequest();
-
 export interface GalleryFolder {
 	path: { id: string; name: string }[]; // from the top to this folder, without its source
 	from?: { id: string; name: string } | null; // its source
@@ -175,13 +173,10 @@ export async function getWall(known = ''): Promise<{ version: string; ids: strin
 	return { version, ids, videos: new Set(videos ? ids.slice(-videos) : []) };
 }
 
-// Saves settings for this screen only. Returns the settings it should now use.
+// Saves settings for all screens, or what each screen has for itself: the shield and the filter.
+// Returns the settings this one should now use.
 export const saveDeviceSettings = (changes: ClientSettingsDto): Promise<ClientSettingsDto> =>
 	deviceRequest(JSON.stringify(changes));
-
-// Tells the admin page what this screen shows
-export const reportScreen = (view: Record<string, unknown>): Promise<unknown> =>
-	deviceRequest(JSON.stringify(view), '/api/Screen');
 
 // Browsers open 6 connections to a server at most. Photos leave one free, because everything else
 // would wait for them, such as the question whether the server is still resizing.

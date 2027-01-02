@@ -33,6 +33,7 @@
 	import { holdButton } from '$lib/hooks/holdButton';
 	import { configStore } from '$lib/stores/config.store';
 	import { saveSizes, setSize, sizeOf } from '$lib/stores/folderSizes';
+	import { keepZoomLevel, zoomLevel } from '$lib/stores/zoomLevels';
 	import { adminOpen, adminReturns, chosenFound, deletingMany, folderLineShown, folderQuestionOpen, folderWanted, galleryAmong, galleryAtTop, galleryBars, galleryOpen, markChanged, markChoice, holdingShield, photoDeleted, playingPhotos, removedPhotos, searchOpen, searchWanted, undoLineShown, videoPlaying, videosLeaving, videosOpen, viewedPhoto, viewedVideo, wheelTaken, thirdTwoFingerTap } from '$lib/stores/viewer.store';
 	import { Thumbnails } from './thumbnails';
 
@@ -99,7 +100,7 @@
 	let chosen: ReadonlySet<string> = $state.raw(new Set());
 	const chosenCount = $derived(chosen.size);
 	let size = $state($configStore.gallerySize ?? 8); // of this folder
-	let resultSize: number | undefined; // of the results, which begin with the same size at each search
+	let resultSize: number | undefined; // of the results, which begin with the size of the last search
 	const steps = $derived(sizeSteps(width, height));
 	const step = $derived(stepOf(size, steps, width, height));
 	// The controls are over the photos. On a phone, a selection adds a second row to the bar at the top.
@@ -254,7 +255,7 @@
 				const there = new Set([...answer.folders, ...answer.photos].map((x) => x.id));
 				chosen = new Set([...chosen].filter((x) => there.has(x)));
 			}
-			if (api.isSearch(wanted)) size = resultSize ??= sizeForTile(RESULT_TILE, width || window.innerWidth, height || window.innerHeight);
+			if (api.isSearch(wanted)) size = resultSize ??= zoomLevel('results') ?? sizeForTile(RESULT_TILE, width || window.innerWidth, height || window.innerHeight);
 			else if (id !== wanted || !loaded) {
 				size = sizeOf(answer.path.map((x) => sizeKey(x.id))) ?? $configStore.gallerySize ?? 8;
 			}
@@ -876,7 +877,10 @@
 		const wanted = Math.max(0, Math.min(steps.length - 1, from + change));
 		if (wanted === step) return;
 		keepMiddle(() => (size = steps[wanted]));
-		if ($searchOpen) return void (resultSize = size);
+		if ($searchOpen) {
+			resultSize = size;
+			return keepZoomLevel('results', size);
+		}
 		setSize(sizeKey(id), size);
 		saveSoon();
 	}
@@ -887,9 +891,16 @@
 	}
 
 	let names = $state($configStore.galleryNames !== false);
+	let namesChanged = false; // and not saved yet
+	// Another screen can change it too
+	$effect(() => {
+		const now = $configStore.galleryNames !== false;
+		if (!namesChanged) names = now;
+	});
 
 	function toggleNames() {
 		names = !names;
+		namesChanged = true;
 		saveSoon();
 	}
 
@@ -901,13 +912,14 @@
 	async function save() {
 		saveTimer = undefined;
 		saveSizes();
-		// The size at the top is also for folders that have none, in case this browser forgets them
-		const top = (home ? undefined : sizeOf([''])) ?? $configStore.gallerySize;
-		if (top === $configStore.gallerySize && names === ($configStore.galleryNames !== false)) return;
+		if (!namesChanged) return;
+		const wanted = names;
 		try {
-			configStore.ps(await api.saveDeviceSettings({ gallerySize: top, galleryNames: names }));
+			const config = await api.saveDeviceSettings({ galleryNames: wanted });
+			if (names === wanted) namesChanged = false; // or it was pressed again, which saves again
+			configStore.ps(config);
 		} catch (err) {
-			console.warn('Could not save the size and names:', err);
+			console.warn('Could not save whether names show:', err);
 		}
 	}
 

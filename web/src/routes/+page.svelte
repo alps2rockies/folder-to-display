@@ -14,6 +14,7 @@
 	import QuickSettings from '$lib/components/elements/quick-settings.svelte';
 	import TokenWarning from '$lib/components/elements/token-warning.svelte';
 	import { configStore } from '$lib/stores/config.store';
+	import { withZoom } from '$lib/stores/zoomLevels';
 	import { followGallery } from '$lib/hooks/galleryHistory';
 	import { adminOpen, adminReturns, colorsTried, galleryOpen, removedPhotos, slideshowWaits, videosOpen, viewedVideo, wallOpen } from '$lib/stores/viewer.store';
 	import { shieldPending } from '$lib/stores/shield.store';
@@ -81,7 +82,7 @@
 			// Skip the answer if the quick settings changed something in the meantime
 			if (res.status !== 200 || $configStore !== current) return;
 			if (Object.keys(res.data).join() !== Object.keys(current).join()) window.location.reload();
-			else if (JSON.stringify(res.data) !== JSON.stringify(current)) configStore.ps(res.data);
+			else if (JSON.stringify(withZoom(res.data)) !== JSON.stringify(current)) configStore.ps(res.data);
 		} catch {
 			// Server unreachable; try again next time
 		}

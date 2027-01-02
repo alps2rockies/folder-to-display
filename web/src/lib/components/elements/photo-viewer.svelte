@@ -23,6 +23,7 @@
 	import { playPhotos } from '$lib/constants/icons';
 	import { NEXT_TAP_DISTANCE, NEXT_TAP_MS, TWO_FINGERS_MOVE, TWO_FINGERS_MS } from '$lib/constants/taps';
 	import { FolderGrid, pictureAt, type FolderPlace } from '$lib/constants/folder';
+	import { zoomLevel } from '$lib/stores/zoomLevels';
 	import type { View } from '$lib/components/wall-page/wall-images';
 	import { isNear, isNearTop } from '$lib/constants/near';
 	import { pickPlay, PLAY_MS, playDelays, playedMove, playFrames, playTransitions, wander, WHOLE, type PlayKind } from '$lib/constants/play';
@@ -939,7 +940,7 @@
 			const start: View = { x: 0, y: 0, size: 1, width, height, density };
 			const grid = new FolderGrid(ids, settings, start);
 			if ($chosenAt) grid.reopen(start, settings, photo.id, $chosenAt);
-			else grid.open(start, settings, photo.id);
+			else grid.open(start, settings, photo.id, zoomLevel('folderView'));
 			const { column, row } = grid.placeOf(photo.id);
 			growFrom = pictureAt(start, { ...settings, keepTop: false }, column, row, photo.ratio);
 			if (zoom > 1) glideTo(1, { x: width / 2, y: height / 2 });

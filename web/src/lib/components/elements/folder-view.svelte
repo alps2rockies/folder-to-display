@@ -10,6 +10,7 @@
 	import { wallFrame } from '$lib/constants/wall';
 	import { WallMovement } from '$lib/hooks/wallMovement.svelte';
 	import { configStore } from '$lib/stores/config.store';
+	import { keepZoomLevel } from '$lib/stores/zoomLevels';
 	import type { ViewedPhoto } from '$lib/stores/viewer.store';
 
 	interface Props {
@@ -30,6 +31,7 @@
 	const LOAD_MS = 90; // between two looks at what has to be loaded, while it moves
 	const AHEAD_MS = 500; // how far it looks ahead
 	const FADE_MS = 250;
+	const KEEP_MS = 300; // after the last change of the size
 	const RING = 3; // pixels around the photo that was open
 	const isTouchDevice = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 	const BUDGET = (isTouchDevice ? 90 : 240) * 1e6; // bytes of pictures in memory. The wall may be under it.
@@ -52,11 +54,23 @@
 	const movement = new WallMovement(view, {
 		pitch: (wanted = view.size) => wallFrame($configStore, wanted, view.density),
 		limit: (wanted) => grid.limit(wanted),
-		onsize: (wanted) => (size = wanted),
+		onsize: zoomed,
 		onchange: changed,
 		onstart: begin,
 		keepIn: () => grid.keepIn(view, $configStore)
 	});
+	// The next folder opens with this size too
+	let keepTimer: number | undefined;
+	function zoomed(wanted: number) {
+		if (wanted === size) return;
+		size = wanted;
+		window.clearTimeout(keepTimer);
+		keepTimer = window.setTimeout(keep, KEEP_MS);
+	}
+	function keep() {
+		keepTimer = undefined;
+		keepZoomLevel('folderView', size);
+	}
 	const images = untrack(() => new WallImages(grid, new Set(), settingsNow(), view.density, BUDGET, draw));
 
 	function draw() {
@@ -190,6 +204,10 @@
 			window.removeEventListener('blur', onBlur);
 			cancelAnimationFrame(frameAsked);
 			window.clearTimeout(lookTimer);
+			if (keepTimer) {
+				window.clearTimeout(keepTimer);
+				keep();
+			}
 			images.end();
 		};
 	});
