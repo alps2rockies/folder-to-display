@@ -6,7 +6,7 @@ export const MIN_SIZE = 10;
 export const MAX_SIZE = 1500;
 export const WALL_SIZE = 160; // until another one is chosen
 
-// Steps of the slider in the quick settings. The same as in admin.html.
+// Steps of the slider in the quick settings
 export const wallSizes = [
 	10, 12, 14, 17, 20, 24, 28, 34, 40, 48, 56, 68, 80, 95, 110, 135, 160, 190, 225, 270, 320, 380, 450, 535, 640, 760, 900, 1075, 1280, 1500
 ];

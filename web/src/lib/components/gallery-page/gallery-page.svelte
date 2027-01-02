@@ -1467,7 +1467,7 @@
 	</header>
 	{#if notice || unread || caching}
 		<p id="gallery-notice" role="status" class:for-path={crowded} style={crowded ? `right: ${taken}rem` : ''}>
-			<span>{notice || (unread ? `Reading dates… ${unread.toLocaleString()} left` : '') || (isNarrow ? 'Creating image cache' : 'Creating image cache - performance may be affected')}</span>
+			<span>{notice || (unread ? `Reading dates… ${unread.toLocaleString()} left` : '') || 'Caching files'}</span>
 		</p>
 	{/if}
 	<div class="zoom" class:away={!zoomShown} data-bar>

@@ -14,7 +14,7 @@ export const FRAME_SHAPES = [
 ];
 export const GRID_SIZES = Array.from({ length: 22 }, (_, i) => i + 1);
 const MAX_CELLS = 288;
-const LARGEST_MOVING = 16; // more photos than this shows are too much to move at once. Also in admin.html.
+const LARGEST_MOVING = 16; // more photos than this shows are too much to move at once.
 
 export const frameShape = (settings: ClientSettingsDto) =>
 	FRAME_SHAPES.find((x) => x.value === settings.gridShape) ?? FRAME_SHAPES[6];

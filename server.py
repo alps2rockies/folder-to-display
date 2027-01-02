@@ -45,6 +45,7 @@ DEFAULTS = {
     "cacheLimit": 0, "maxImageSize": 2560, "rescanMode": "every", "rescanSeconds": 3600, "rescanAt": "03:00", "photosProcessed": 4,
     "sourcesOff": [], "defaultSource": "", "destructive": False,
     "videoSourcesOff": [], "defaultVideoSource": "",
+    "zoomSet": {},  # how often each of ZOOMED was set for all screens, which ends the zoom of each browser
     "startChosen": False,  # whether the admin page was told which settings all screens start with, see Devices
     "sourcesHidden": [], "videoSourcesHidden": [],  # by the filter menu, which only has those that are on
 }
@@ -3997,11 +3998,13 @@ def convert_accent(old):
 
 
 # What each screen has for itself. Everything else is the same on all of them.
-OWN_SETTINGS = ("defaultOnly", "favoriteFilter", "favoritesFlat")
+OWN_SETTINGS = ("defaultOnly", "favoritesFlat")
 # What the menus of a screen may change for all of them. They need only the access token, not the admin password.
 QUICK_SETTINGS = ("transition", "gridSpeed", "photoTime", "fadeTime", "gridShape", "kenBurns", "imageFill", "keepTop",
                   "theme", "background", "accent", "borderSize", "gridWideCells", "galleryNames", "wallVideos", "wallMotion",
-                  "folderOrder", "groupBySource")
+                  "folderOrder", "groupBySource", "favoriteFilter", "layout", "gridSize", "wallSize")
+# Each browser can zoom these for itself, until they are set for all screens again
+ZOOMED = ("layout", "gridSize", "wallSize")
 
 
 class Devices:
@@ -4117,7 +4120,7 @@ class Devices:
         with self.lock:
             for key, item in self.items.items():
                 own = {k: v for k, v in item["settings"].items()
-                       if k in DEFAULTS and k not in (*OWN_SETTINGS, *SERVER_ONLY) and v != settings[k]}
+                       if k in DEFAULTS and k not in (*OWN_SETTINGS, *SERVER_ONLY, "favoriteFilter") and v != settings[k]}
                 if own:
                     found.append({"id": key, "name": item["name"], "seen": item["seen"], "settings": own})
         return sorted(found, key=lambda x: -x["seen"])
@@ -4232,7 +4235,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             # Tells screens when the default source changes. Not its name, because this needs no token.
             name = settings["defaultSource"] if library.has_shield() else ""
             video_name = settings["defaultVideoSource"]
-            wanted, shielded = self.wanted(client), self.default_only(client)
+            wanted, shielded = self.wanted(), self.default_only(client)
             return {**shown, "favoriteDetails": [look_of(x, settings) for x in library.types] if self.authorized() else [],  # their names can be private
                     "favoriteFilter": list(wanted), "defaultOnly": shielded, "sharedSettings": True,  # a page of an older version loads again because of it
                     "tokenMissing": not token,
@@ -4249,16 +4252,15 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
         def hint(name):
             return name and hmac.new(token.encode(), name.encode("utf-8", "surrogateescape"), "sha256").hexdigest()[:8]
 
-        def wanted(self, client):
-            """The types of favorites that a screen shows only, or none for all photos. Those not in use don't count."""
-            chosen = devices.settings(client).get("favoriteFilter", settings["favoriteFilter"])
-            return tuple(x for x in library.types if x in chosen)
+        def wanted(self):
+            """The types of favorites that all screens show only, or none for all photos. Those not in use don't count."""
+            return tuple(x for x in library.types if x in settings["favoriteFilter"])
 
         def hidden_in(self, source, folders, client, page):
             """How many photos in these folders don't show, on the kind of page of the gallery that `among` names, or elsewhere."""
             if page == "folder":  # it shows everything
                 return 0
-            return source.hidden_in(folders, self.default_only(client), self.wanted(client), page in ("marked", "all"))
+            return source.hidden_in(folders, self.default_only(client), self.wanted(), page in ("marked", "all"))
 
         @staticmethod
         def search_in(page):
@@ -4267,7 +4269,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
 
         def on_wall(self, client):
             """The photos and videos of the Picture Wall. The filter goes for both, unless it matches nothing at all."""
-            shielded, wanted = self.default_only(client), self.wanted(client)
+            shielded, wanted = self.default_only(client), self.wanted()
             photos = library.playing(shielded, wanted)
             if not settings["wallVideos"]:
                 return photos, []
@@ -4328,9 +4330,9 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                     raise ValueError("Expected photos")
                 if isinstance(folders, list) and all(isinstance(x, str) for x in folders):  # for the gallery
                     source = videos if body.get("kind") == "videos" else library
-                    folders, photos = source.still_shown(folders, photos, self.default_only(client), self.wanted(client))
+                    folders, photos = source.still_shown(folders, photos, self.default_only(client), self.wanted())
                     return self.json({"folders": folders, "photos": photos})
-                return self.json({"photos": library.still_playing(photos, self.default_only(client), self.wanted(client))})
+                return self.json({"photos": library.still_playing(photos, self.default_only(client), self.wanted())})
             changes = validate(self.read_json())
             blocked = [key for key in changes if key not in (*OWN_SETTINGS, *QUICK_SETTINGS)]
             if blocked:
@@ -4352,6 +4354,9 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                     arranged = {**settings, **changes}
                     arrange_types(arranged)
                     changes = {**changes, "favoriteTop": arranged["favoriteTop"]}
+                zoomed = [k for k in ZOOMED if k in changes]
+                if zoomed:
+                    changes = {**changes, "zoomSet": {**settings["zoomSet"], **{k: settings["zoomSet"].get(k, 0) + 1 for k in zoomed}}}
                 saved = json.loads(config_path.read_text()) if config_path.exists() else {}
                 saved.update(changes)
                 temp = config_path.with_suffix(".tmp")
@@ -4791,7 +4796,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                 if parts == ["api", "Types"]:
                     return self.json({"types": shown.types_there(self.default_only(client))})
                 if parts == ["api", "Problem"]:
-                    return self.json({"problem": shown.problem(self.default_only(client), self.wanted(client)), "looking": shown.looking()})
+                    return self.json({"problem": shown.problem(self.default_only(client), self.wanted()), "looking": shown.looking()})
                 if is_video:
                     return self.show_video(parts[2], parts[3], query, client)
                 if parts == ["api", "Gallery"]:
@@ -4799,7 +4804,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                     if shown is videos:
                         videos.refresh()
                     try:
-                        wanted, text = self.wanted(client), self.search_in(folder)
+                        wanted, text = self.wanted(), self.search_in(folder)
                         if text is not None:
                             limit = query.get("limit", [""])[0]  # the list in the filter menu only shows a few
                             limit = min(int(limit), FOUND_SHOWN) if limit.isdecimal() else None
@@ -4811,14 +4816,14 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                 if parts == ["api", "Asset"]:
                     if client:
                         devices.touch(client)
-                    assets = (describe(k, p) for k, p in library.batch(client, self.default_only(client), self.wanted(client)))
+                    assets = (describe(k, p) for k, p in library.batch(client, self.default_only(client), self.wanted()))
                     return self.json([a for a in assets if a])
                 if len(parts) == 4 and parts[:2] == ["api", "Asset"]:
                     if parts[3] in ("Beside", "List"):
                         try:
                             query = parse_qs(url.query)
                             among = query.get("among", [""])[0]
-                            shielded, wanted = self.default_only(client), self.wanted(client)
+                            shielded, wanted = self.default_only(client), self.wanted()
                             which = (shielded, () if among == "folder" else wanted, self.search_in(among), among == "all", among == "marked")
                             if parts[3] == "List":
                                 start, size = (int(x) if x.isdecimal() else None for x in (query.get(k, [""])[0] for k in ("from", "count")))
@@ -4955,6 +4960,9 @@ def main():
         if not isinstance(user.get(key, ""), str):
             print(f"Ignoring {key} in the config, which must be a name")
             del user[key]
+    counts = user.get("zoomSet", {})
+    if not isinstance(counts, dict) or not all(type(x) is int for x in counts.values()):
+        del user["zoomSet"]
     looks, user["favoriteLooks"] = user.get("favoriteLooks"), {}
     for kind, look in looks.items() if isinstance(looks, dict) else ():
         try:

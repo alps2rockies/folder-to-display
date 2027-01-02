@@ -161,7 +161,7 @@
 		});
 	});
 
-	// Changed on the admin page
+	// Set for all screens
 	let configured = saved;
 	$effect(() => {
 		const size = $configStore.wallSize ?? WALL_SIZE;
