@@ -3,7 +3,7 @@ import { deleteProblem, deletingMany, fileJobRunning, videosLeaving } from '$lib
 import { get } from 'svelte/store';
 
 /*
- * A large video takes a while to delete, because it is copied and compared first. So those that are deleted
+ * A large video can take a while to delete, if it has to be copied to another disk. So those that are deleted
  * meanwhile wait here for their turn. They have left the screen already, and come back if it fails.
  */
 let queue: string[] = [];

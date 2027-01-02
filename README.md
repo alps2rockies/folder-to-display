@@ -43,7 +43,7 @@ Raspberry Pi, build it from this repository with `docker build -t alpvio .`
 | Port `8080` | The web page inside the container. The examples make it available on port `8090` |
 | `/sources/<name>` | A photo folder, mounted read-only (`:ro`). Add as many as you like |
 | `/videos/<name>` | Optional. A folder of videos, mounted read-only (`:ro`). Add as many as you like |
-| `/deleted` | Optional, for [deleting](#delete-photos-and-videos). Leave it out to keep your files safe from the app |
+| `/deleted` | Only if you deleted photos with an earlier version: [where those are](#deleted-with-an-earlier-version). New containers don't need it |
 | `/config` | Settings and the image cache. Use a folder that stays when the container is replaced |
 | `AUTH_TOKEN` | The [access token](#access-token) for the screens, letters and numbers only. `openssl rand -hex 16` makes a good one. Without it, anyone who can reach the server can see the photos |
 | `ADMIN_PASSWORD` | The password for the [admin page](#admin-page). Without it, that page is off |
@@ -182,14 +182,12 @@ The installed app always opens the normal address, and a shield that was on stay
 
 ### Delete photos and videos
 
-The app can't change your files unless you set this up. It then moves what you delete to a folder of your choice, and
-never empties that folder.
+The app can't change your files unless you set this up. It then moves what you delete to a hidden folder named
+`.alpvio-trash` in the same source, and never empties that folder.
 
-1. Make a folder for deleted media that isn't inside a source, and add it to the container as `/deleted` with
-   Read/Write access. With Docker, that is `-v /path/to/deleted-media:/deleted`.
-2. Give Read/Write access only to the sources you want to clean up. With Docker, leave out `:ro`. `PUID` needs
-   permission to change both folders.
-3. On the admin page, turn on **Destructive mode**. Deleting works only in browsers that are signed in there.
+1. Give Read/Write access only to the sources you want to clean up. With Docker, leave out `:ro`. `PUID` needs
+   permission to change the source and the folders in it.
+2. On the admin page, turn on **Destructive mode**. Deleting works only in browsers that are signed in there.
 
 **To delete:**
 
@@ -214,18 +212,25 @@ A question comes first for folders and selections. If a folder has files that th
 
 - **Undo** shows at the bottom for 2 seconds on a large photo and 3 in the gallery, and stays while the mouse is on it.
 - **Deleted media,** in the [filter menu](#filter-menu) and on the admin page, lists the last 50 with an Undelete button. Those that were deleted
-  together are one entry. **Clear list** on the admin page empties only the list. The files stay in your folder, but you
+  together are one entry. **Clear list** on the admin page empties only the list. The files stay in the trash folder, but you
   can then only move them back by hand.
 - A file goes back to its old folder, which is made again if needed. It never replaces another file.
 
 **How it works:**
 
-- Files keep their source and folders, such as `/deleted/Family/2019/photo.jpg` or `/deleted/Videos/Family/2019/birthday.mp4`. If a name
-  is taken, it gets a number.
-- Each file is copied and compared before the original is removed. If anything fails, the original stays. For many files or
-  a large video, a line at the bottom shows how far it is, with a button to stop. It goes on if you close the page.
+- Files keep their folders, such as `/sources/Family/.alpvio-trash/2019/photo.jpg`. If a name is taken, it gets a number.
+- The app never shows what is in there, but it still uses space on your disk. To free it, delete the files in `.alpvio-trash` yourself.
+  Other programs that use the same folders, such as Immich or Plex, may find them, so exclude that folder there.
+- A file is only renamed, so its size makes no difference. If a folder in the source is on a disk or mount of its own, its
+  files are copied and compared before the originals are removed. If anything fails, the original stays. For many files, a line at the bottom
+  shows how far it is, with a button to stop. It goes on if you close the page.
 - A folder that is empty about 10 seconds after a delete is removed, and so are empty ones above it, but never the
   source. `Thumbs.db`, `desktop.ini`, `.DS_Store`, files starting with `._` and `@eaDir` folders are deleted with it. Anything else keeps the folder.
+
+#### Deleted with an earlier version
+
+Earlier versions copied deleted files to a folder of your choice, mounted as `/deleted`. They stay there. Keep that path in
+the container for as long as you want to put them back with Undelete. After that, you can remove it. Nothing new goes there.
 
 ## Everyday use
 

@@ -146,7 +146,7 @@
       </div>
       <p class="hint" id="default-hint">While the shield is on, a screen shows only the Default photo source and the Default video source, or no videos if none is chosen.</p>
       <label>Destructive mode <input type="checkbox" id="destructive"></label>
-      <p class="hint">Moves photos and videos to your designated folder for deleted media.</p>
+      <p class="hint">Moves photos and videos to the hidden folder .alpvio-trash in their source. It is never emptied by the app.</p>
       <p class="hint" id="delete-problem" role="status" hidden></p>
       <p id="deleted-row"><button type="button" id="show-deleted"></button> <button type="button" id="clear-deleted">Clear list</button></p>
       <label class="field"><span>Check for new photos every</span>
@@ -186,7 +186,7 @@
   <p id="deleted-message" role="status"></p>
   <ul id="deleted-photos"></ul>
   <p id="deleted-empty">Nothing to put back.</p>
-  <p class="hint">Shows the last 50. Older ones are still in your folder for deleted media.</p>
+  <p class="hint">Shows the last 50. Older ones are still in the folder .alpvio-trash of their source.</p>
 </dialog>
 <script>
 const SHAPES = { "9:16": 9 / 16, "2:3": 2 / 3, "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1, "5:4": 5 / 4, "4:3": 4 / 3,
@@ -1112,7 +1112,7 @@ $("clear-deleted").onclick = async () => {
   try {
     data.deleted = (await (await askDeleted("clear-deleted", {})).json()).count;
     showDeletedCount();
-    $("message").textContent = "List cleared. The files are still in your folder for deleted media.";
+    $("message").textContent = "List cleared. The files are still in the trash folders.";
   } catch (error) {
     $("message").textContent = error.message;
   }

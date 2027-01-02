@@ -338,7 +338,7 @@
 	const files = (number: number, videos = false) =>
 		`${number.toLocaleString()} ${videos ? 'video' : 'file'}${number === 1 ? '' : 's'}`;
 
-	/** Videos can be large, so it shows how much of them is copied */
+	/** Videos can be large, so it shows how much of them is done */
 	const progress = ({ done, failed, total, videos, size, copied }: api.Job) => {
 		const percent = `${Math.min(99, Math.floor((100 * copied) / (size || 1)))}%`;
 		if (videos && total === 1) return percent;
