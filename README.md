@@ -430,7 +430,7 @@ close the video. In a browser that doesn't offer this to pages, the button is hi
 
 | Input | What it does |
 | --- | --- |
-| Scroll wheel, or two fingers on a touchpad | Up goes forward and down goes back, 2% of the video for each click, but at least 1 second and at most 30 |
+| Scroll wheel, or two fingers on a touchpad | Down goes forward and up goes back, 2% of the video for each click, but at least 1 second and at most 30 |
 | Click, Space | Pause and go on. A double click is full screen. On a touch screen, a tap shows the controls |
 | Left, Right | 5 seconds back or forward |
 | Up, Down | Volume |

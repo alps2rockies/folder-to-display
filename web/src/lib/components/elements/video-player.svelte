@@ -297,13 +297,13 @@
 		if (!event.buttons) near = isNearAny(event);
 	}
 
-	// The wheel moves through the video: up is forward. While the browser looks for a place, what is turned meanwhile adds up to one jump.
+	// The wheel moves through the video: down is forward. While the browser looks for a place, what is turned meanwhile adds up to one jump.
 	let wheelTo: number | undefined;
 
 	function onWheel(event: WheelEvent) {
 		if (event.ctrlKey || message) return;
 		event.preventDefault();
-		const clicks = -(isMouseWheel(event) ? wheelClicks(event) : event.deltaY / 100);
+		const clicks = isMouseWheel(event) ? wheelClicks(event) : event.deltaY / 100;
 		const { duration } = video;
 		if (!clicks || !Number.isFinite(duration)) return;
 		const step = Math.max(1, Math.min(30, 0.02 * duration));
