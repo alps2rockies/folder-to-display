@@ -59,6 +59,7 @@
 	const FADE_MS = 2250; // the same as in the style below
 	const RECHECK_MS = 500; // while a list or an error keeps it open
 	const LIST_OPEN_MS = 60000; // for browsers that don't say whether a list is open
+	const NEXT_RIGHT_MS = 500; // from one right click to the next
 	const TOUCH_HOLD_MS = 500;
 	const CLOSED_BY_TOUCH_MS = 25000; // since the last touch. Without any for 30 seconds, a photo closes by itself.
 	const TAP_END_MS = 400; // a tap can still click this long after the finger is up
@@ -391,7 +392,7 @@
 		});
 	}
 
-	// A right click, the back button of a mouse, three taps and three quick presses of Escape only turn it on, so that no accident can bring the other photos back
+	// Two quick right clicks, the back button of a mouse, three taps and three quick presses of Escape only turn it on, so that no accident can bring the other photos back
 	let shieldFlash: 'on' | 'off' | undefined = $state();
 	let flashTimer: number | undefined;
 
@@ -450,15 +451,24 @@
 	let onPhoto = false; // where the last press of the right button was
 	let namesTimer: number | undefined;
 
-	// In the slideshow and on the wall, holding it opens the list too. A click turns on the shield when it is let go, also a
-	// slow one. Once the mouse has moved, it was for the list.
+	// In the slideshow and on the wall, holding it opens the list too.
 	let onScreen = false;
 	let rightAt: { x: number; y: number } | undefined; // while it is down
 	let rightWasHeld = false;
 
+	// Two right clicks turn on the shield. One alone does nothing, or closes what is open.
+	let lastRight: { x: number; y: number; time: number } | undefined;
+
+	function onRightClick({ clientX: x, clientY: y, timeStamp: time }: MouseEvent) {
+		const again = !!lastRight && time - lastRight.time < NEXT_RIGHT_MS && Math.hypot(x - lastRight.x, y - lastRight.y) < NEXT_TAP_DISTANCE;
+		lastRight = again ? undefined : { x, y, time };
+		if (again && shieldReady()) shieldOn(insideScreen(x, y));
+	}
+
 	function onRightPress(event: PointerEvent) {
 		endRightPress();
 		onPhoto = onScreen = rightWasHeld = false;
+		if (event.button !== 2 && !event.ctrlKey) lastRight = undefined;
 		const { clientX: x, clientY: y } = event;
 		if (event.pointerType === 'touch' || event.button !== 2 || (event.target as Element).closest('[data-quick-settings], input')) return;
 		onPhoto = !!($viewedPhoto || $viewedVideo);
@@ -469,6 +479,7 @@
 		namesTimer = window.setTimeout(() => {
 			namesTimer = undefined;
 			rightWasHeld = true;
+			lastRight = undefined;
 			$namesHeld = onPhoto;
 			$rightHeldAt = new DOMRect(x, y);
 		}, NAMES_AFTER_MS);
@@ -477,10 +488,12 @@
 	function onRightRelease(event: PointerEvent) {
 		if (event.button !== 2) return;
 		const from = rightAt;
-		if (onPhoto && namesTimer) $viewedPhoto = $viewedVideo = undefined; // it was a click
+		const wasClick = !!namesTimer;
 		endRightPress();
-		if (!onScreen || !from || !shieldReady()) return;
-		if (Math.hypot(event.clientX - from.x, event.clientY - from.y) <= HOLD_MOVE) shieldOn(insideScreen(event.clientX, event.clientY));
+		if (!from || !wasClick) return;
+		if (onPhoto) $viewedPhoto = $viewedVideo = undefined;
+		else if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > HOLD_MOVE) return;
+		onRightClick(event);
 	}
 
 	function endRightPress() {
@@ -509,7 +522,7 @@
 		event.preventDefault();
 		if ($viewedPhoto) $viewedPhoto = undefined; // Control and a click on a Mac
 		else if ($viewedVideo) $viewedVideo = undefined;
-		else shieldOn(insideScreen(event.clientX, event.clientY));
+		onRightClick(event);
 	}
 
 	const BACK_BUTTON = 3; // on the side of a mouse

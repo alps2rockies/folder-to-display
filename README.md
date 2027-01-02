@@ -308,14 +308,14 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 
 | | Mouse or keyboard | Touch |
 | --- | --- | --- |
-| **Turn it on** | Right click (not on an open photo or video), the mouse's back button (not in the gallery), or Escape three times. In the gallery, Escape twice at the top of "Photo Folders" or "Video Folders" | Three quick taps with two fingers, anywhere. Or three with one finger in one place |
+| **Turn it on** | Double right click, the mouse's back button (not in the gallery), or Escape three times. In the gallery, Escape twice at the top of "Photo Folders" or "Video Folders" | Three quick taps with two fingers, anywhere. Or three with one finger in one place |
 | **Turn it off** | Hold the button of the mouse wheel for 3 seconds, or Ctrl, Shift and the left button | Hold two fingers still for 3 seconds |
 
 - The first two taps with two fingers also do what they always do, such as closing a large photo or going up a folder. Turning on the shield goes back to the top folder anyway. In the grid and on the wall, they open nothing. With one finger, the first tap opens a photo there, and the third one closes it.
 - The button in the filter menu does both. A double click on the opening picture turns it on, and so does the address `/shield`.
-- In the slideshow and on the Picture Wall, holding the right button opens a list instead. Letting go without moving the mouse closes it and still turns on the shield.
+- In the slideshow and on the Picture Wall, holding the right button opens a list instead. Letting go without moving the mouse closes it. A single right click does nothing there, or closes an open photo or video, and then a second one turns on the shield.
 - The presses must come within half a second of each other. A shield flashes when it turns on, and a ring fills while you turn it off.
-- With only one photo source, counting those that are turned off, there is no shield. While none is marked as Default, right click and back work as usual in the browser.
+- With only one photo source, counting those that are turned off, there is no shield. While none is marked as Default, right click and the back button work as usual in the browser.
 
 ### Large view
 
