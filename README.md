@@ -122,6 +122,13 @@ the container path is its name on the admin page, such as Family for `/sources/F
 - **Unraid:** Docker tab > alpvio > Edit > "Add another Path, Port, Variable, Label or Device". Choose Path,
   enter the container path and the host path, set Access Mode to Read Only, then Apply.
 
+Folders whose names start with a dot, such as `.Private`, are shown like any other. These always stay hidden:
+
+- the app's own trash, `.alpvio-trash`
+- folders that systems and other apps make for themselves, such as `.Trash-1000`, `.Recycle.Bin`, `.recycle`, `.thumbnails`, `.stfolder`, `.cache` and `.git`. The full list is `SYSTEM_FOLDERS` in `server.py`.
+- folders that start with `@`, such as `@eaDir`
+- files that start with a dot, such as the `._` files from Macs
+
 **From an older version:** `/photos` is no longer read. Change that container path to `/sources/Photos`. Resized
 copies are then made again once.
 
@@ -241,7 +248,7 @@ same setup as [deleting](#delete-photos-and-videos): Read/Write access, **Destru
 
 - **Move:** [select](#select-several) photos or folders, and press **Move** at the top right. Open the folder they should go to, or search for it, and press **Move here**.
   The last 4 destinations of each source are at the top of the list. **New folder** makes one in the folder that is open. A question with the destination comes before anything moves.
-- **Rename:** select one folder and press **Rename**. Names can't start with a dot or @, or have characters that Windows can't show on a share.
+- **Rename:** select one folder and press **Rename**. Names can't start with @, be one of the [system folders](#photo-and-video-folders) that stay hidden, or have characters that Windows can't show on a share.
 - **Undo** shows at the bottom for 15 seconds, and stays while the mouse is on it.
 - **Nothing is replaced.** If the name of a photo is taken, the moved one gets a number, such as `photo (2).jpg`. If a folder with the same name is there, the question
   offers to merge them. The merged folder keeps the category that it had there.

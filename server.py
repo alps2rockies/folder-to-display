@@ -16,6 +16,17 @@ VIDEO_EXTENSIONS = {".mp4", ".m4v", ".mov", ".webm"}  # that browsers can play, 
 BATCH = 25
 PROGRESS_SECONDS = 10  # between the lines in the log during the first scan
 OLD_PHOTOS = Path("/photos")  # where the container read photos before there were sources
+# Folders that computers, servers and other apps make for themselves, in lowercase. Others that start with a dot are shown.
+SYSTEM_FOLDERS = {
+    ".", "..", ".alpvio-trash",
+    ".recycle", ".recycle.bin", ".recyclebin", ".recycler", ".trash", ".trashes", ".globaltrash", ".dtrash",
+    ".thumbnails", ".thumbs", ".thumb", ".@__thumb", ".picasaoriginals", ".cache",
+    ".spotlight-v100", ".fseventsd", ".temporaryitems", ".documentrevisions-v100", ".mobilebackups",
+    ".appledouble", ".appledb", ".appledesktop",
+    ".stversions", ".sync", ".dropbox.cache", ".tmp.drivedownload", ".tmp.driveupload", ".rsync-partial", ".~tmp~",
+    ".snapshot", ".snapshots", ".zfs", ".git", ".svn", ".hg",
+}
+SYSTEM_STARTS = ("@", ".trash-", ".stfolder")  # such as @eaDir, .Trash-1000 and .stfolder.removed-20260102
 HERE = Path(__file__).resolve().parent
 WEB = HERE / "web" / "build"
 RENAME = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)  # can rename without replacing. Not on every system.
@@ -146,7 +157,7 @@ class Library:
         folders = dict(self.folders)
         try:
             folders.update((f.name, f) for f in (self.parent.iterdir() if self.parent else ())
-                           if os.path.isdir(f) and not f.name.startswith((".", "@")))
+                           if os.path.isdir(f) and not is_system_folder(f.name))
         except FileNotFoundError:
             pass
         except OSError as error:
@@ -173,7 +184,7 @@ class Library:
         found, folders, start = {}, {}, len(str(root))
         self.seen[source] = found, folders
         for folder, dirs, names in os.walk(str(root), onerror=self.report):
-            dirs[:] = [d for d in dirs if not d.startswith((".", "@"))]
+            dirs[:] = [d for d in dirs if not is_system_folder(d)]
             inside = folder[start:].replace(os.sep, "/").strip("/")
             # With the source, because two sources can have files with the same name
             prefix = f"{source}/{inside}/" if inside else f"{source}/"
@@ -822,7 +833,7 @@ class Library:
                 links = [x for x in dirs if os.path.islink(os.path.join(folder, x))]  # they can't be moved, but have to be told
                 dirs[:] = [x for x in dirs if x not in (self.trash.LEFTOVER_FOLDER, self.trash.FOLDER) and x not in links]
                 inner += len(dirs)
-                visible = not any(x.startswith((".", "@")) for x in at.split(os.sep))
+                visible = not any(is_system_folder(x) for x in at.split(os.sep))
                 for name in names + links:
                     if not self.trash.is_leftover_name(name):
                         files[os.path.join(at, name)] = visible and name not in links and self.is_photo(name)
@@ -1290,6 +1301,12 @@ def check_server(host, port):
     return problem
 
 
+def is_system_folder(name):
+    """Whether the app never shows this folder or what is in it"""
+    name = name.lower()
+    return name in SYSTEM_FOLDERS or name.startswith(SYSTEM_STARTS)
+
+
 def readable(name):
     """Names in an old encoding have bytes that can't be sent as text."""
     return name.encode("utf-8", "replace").decode()
@@ -1486,7 +1503,7 @@ class Trash:
     Earlier versions copied them to one folder outside of the sources. Those can still be put back from there.
     Nothing in here ever removes a photo that wasn't moved or copied there first.
     """
-    FOLDER = ".alpvio-trash"  # sources are never searched in folders that start with a dot
+    FOLDER = ".alpvio-trash"  # sources are never searched in it, see SYSTEM_FOLDERS
     LEFTOVERS = ("thumbs.db", "desktop.ini", ".ds_store")  # and "._" files, which computers make by themselves
     LEFTOVER_FOLDER = "@eaDir"
 
@@ -2991,8 +3008,10 @@ class Moves:
         name = name.strip()
         if not name:
             raise ValueError("Enter a name for the folder")
-        if name.startswith((".", "@")):
-            raise ValueError("The app doesn't show folders that start with a dot or @")
+        if name.startswith("@"):
+            raise ValueError("The app doesn't show folders that start with @")
+        if is_system_folder(name):
+            raise ValueError("The app doesn't show folders with that name, because computers and other apps use it")
         if name.endswith(".") or any(x in cls.NOT_IN_NAMES or ord(x) < 32 for x in name):
             raise ValueError(f"A name can't have any of these: {' '.join(cls.NOT_IN_NAMES)} or a dot at the end")
         if len(os.fsencode(name)) > 255:
@@ -3004,7 +3023,7 @@ class Moves:
         """The path of a folder in a source, or ValueError. It can't be behind a link, or one that the app doesn't show."""
         parts = [x for x in inside.split("/") if x]
         folder = os.path.join(root, *parts)
-        if any(x.startswith((".", "@")) or "\0" in x for x in parts) or os.path.realpath(folder) != folder or not os.path.isdir(folder):
+        if any(is_system_folder(x) or "\0" in x for x in parts) or os.path.realpath(folder) != folder or not os.path.isdir(folder):
             raise ValueError("That folder isn't there anymore")
         return folder
 
@@ -3034,7 +3053,7 @@ class Moves:
             inside = "/".join(x for x in inside.split("/") if x)
             try:
                 with os.scandir(folder) as entries:  # also those without photos, which the app doesn't know
-                    names = [x.name for x in entries if x.is_dir(follow_symlinks=False) and not x.name.startswith((".", "@"))]
+                    names = [x.name for x in entries if x.is_dir(follow_symlinks=False) and not is_system_folder(x.name)]
             except OSError:
                 raise ValueError("That folder can't be read")
             found = [x for x in (f"{inside}/{name}".strip("/") for name in names) if x not in taken]
