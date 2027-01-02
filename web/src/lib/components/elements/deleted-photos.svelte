@@ -343,10 +343,10 @@
 		`${number.toLocaleString()} ${videos ? 'video' : 'file'}${number === 1 ? '' : 's'}`;
 
 	/** Videos can be large, so it shows how much of them is done */
-	const progress = ({ done, failed, total, videos, size, copied }: api.Job) => {
+	const progress = ({ kind, done, failed, total, videos, size, copied }: api.Job) => {
 		const percent = `${Math.min(99, Math.floor((100 * copied) / (size || 1)))}%`;
 		if (videos && total === 1) return percent;
-		return `${(done + failed).toLocaleString()} of ${files(total, videos)}${videos ? `, ${percent}` : ''}`;
+		return `${(done + failed).toLocaleString()} of ${files(total, videos)}${videos || kind === 'move' || kind === 'unmove' ? (size ? `, ${percent}` : '') : ''}`;
 	};
 
 	/** Shows how far it is until it ends, and returns the end. The server goes on also without this. */

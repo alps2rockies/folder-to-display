@@ -243,18 +243,22 @@ the container for as long as you want to put them back with Undelete. After that
 
 ### Move and rename
 
-In the gallery, photos, videos and folders can go to another folder of the same source, and folders can get another name. It needs the
+In the gallery, photos, videos and folders can go to another folder, also of another source, and folders can get another name. It needs the
 same setup as [deleting](#delete-photos-and-videos): Read/Write access, **Destructive mode** and a browser that is signed in at the admin page.
 
 - **Move:** [select](#select-several) photos or folders, and press **Move** at the top right. Open the folder they should go to, or search for it, and press **Move here**.
-  The last 4 destinations of each source are at the top of the list. **New folder** makes one in the folder that is open. A question with the destination comes before anything moves.
+  One level above a source, **All sources** lists those with Read/Write access. The last 4 destinations are at the top of the list. **New folder** makes one in the folder that is open. A question with the destination comes before anything moves.
 - **Rename:** select one folder and press **Rename**. Names can't start with @, be one of the [system folders](#photo-and-video-folders) that stay hidden, or have characters that Windows can't show on a share.
 - **Undo** shows at the bottom for 15 seconds, and stays while the mouse is on it.
 - **Nothing is replaced.** If the name of a photo is taken, the moved one gets a number, such as `photo (2).jpg`. If a folder with the same name is there, the question
   offers to merge them. The merged folder keeps the category that it had there.
 - **What goes along:** [favorites](#favorites), dates and resized copies. A folder moves with everything in it. With single photos go files of the same name, such as `photo.xmp`
   or `photo.jpg.json`. If several photos have that name, they only go when all of these do.
-- **What can't move:** whole sources, anything to another source, links, and folders that are a disk or mount of their own. Photos and videos have to be moved separately.
+- **What can't move:** whole sources, and links. Photos and videos have to be moved separately, and only go to sources of their kind.
+- **To another source,** files usually have to be copied, because Docker mounts each source separately. Each copy is compared with the original, and only then the original is
+  removed for good, without going to `.alpvio-trash`. If anything fails, the original stays. A line at the bottom shows how far it is, with a button to stop. What has moved by then
+  stays there, and Undo brings it back. If the container stops meanwhile, a folder can be split between both sources, and can't be undone anymore.
+- **Quicker:** if your sources are in one folder, such as `/mnt/user/photos`, you can mount that to `/sources` instead of each one. Every folder in it is then a source, and files only have to be renamed.
 - A folder that is empty about 20 seconds after moving is removed, in the same way as after deleting. Deleted media goes back to the folder it was in, under its old name.
 - Other programs that use the same folders, such as Immich or Plex, may see a moved photo as a deleted and a new one, and lose its albums or edits.
 
