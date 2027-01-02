@@ -252,7 +252,7 @@ this order. The one of the current mode is filled. The videos only have one if t
 | Open the [filter menu](#filter-menu) | Magnifying glass at the top left, or Alt | Magnifying glass |
 | Open another [mode](#modes) or the quick settings | Buttons at the top right | The same |
 
-- In the grid, a tap opens the photo after about a third of a second, because three quick taps turn on [the shield](#the-shield). The buttons at the top show for 2 seconds after a tap along the top edge, a pinch, a hold, or closing a photo. While they show, a tap beside them opens the photo there.
+- In the grid, a tap opens the photo. The buttons at the top show for 2 seconds after a tap along the top edge, a pinch, a hold, or closing a photo. While they show, a tap beside them opens the photo there.
 - In the other layouts, tap once to show the symbols for back, pause and forward.
 - A small pause symbol stays while the slideshow is paused. In the grid, click or tap it to go on, or hold a finger on the screen again.
 - A long touch doesn't open the browser's own menu or select text, except in fields for text and on the admin page.
@@ -264,7 +264,7 @@ this order. The one of the current mode is filled. The videos only have one if t
 
 ### Quick settings
 
-The menu at the top right changes the layout, timing or grid, transition, background, accent color, border size, fill, Ken Burns,
+The menu at the top right changes the layout, timing or grid, transition, background, accent color, border size, fill, Keep top (Fill cuts less off the top of photos), Ken Burns,
 2-Up (photos in the grid can take two frames) and Day / Night mode, for that screen only. The buttons beside the screen's name are Full screen (in browsers that allow it), Day / Night mode, and
 Settings, which opens the admin page. In the gallery and on the picture wall, it only has what applies there. In the gallery, that includes [Order by date](#order-by-date), which is for all screens.
 
@@ -299,9 +299,10 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 
 | | Mouse or keyboard | Touch |
 | --- | --- | --- |
-| **Turn it on** | Right click (not on an open photo or video), the mouse's back button (not in the gallery), or Escape three times. In the gallery, Escape twice at the top of "Photo Folders" or "Video Folders" | Three quick taps in one place |
+| **Turn it on** | Right click (not on an open photo or video), the mouse's back button (not in the gallery), or Escape three times. In the gallery, Escape twice at the top of "Photo Folders" or "Video Folders" | Three quick taps with two fingers, anywhere. Or three with one finger in one place |
 | **Turn it off** | Hold the button of the mouse wheel for 3 seconds, or Ctrl, Shift and the left button | Hold two fingers still for 3 seconds |
 
+- The first two taps with two fingers also do what they always do, such as closing a large photo or going up a folder. Turning on the shield goes back to the top folder anyway. In the grid and on the wall, they open nothing. With one finger, the first tap opens a photo there, and the third one closes it.
 - The button in the filter menu does both. A double click on the opening picture turns it on, and so does the address `/shield`.
 - In the slideshow and on the picture wall, holding the right button opens a list instead. Letting go without moving the mouse closes it and still turns on the shield.
 - The presses must come within half a second of each other. A shield flashes when it turns on, and a ring fills while you turn it off.
@@ -388,9 +389,9 @@ each time, with the same sources, shield and filter. The wall has no end: after 
 | Open a photo | Click it | Tap it, or press and hold it |
 | Mark a photo or video as a [favorite](#favorites) or [delete it](#delete-photos-and-videos) | Hold the right button on it, move to an entry of the list and let go. The wall stands still meanwhile | Open it first |
 
-- On a touch screen, a tap opens a photo or video after about a third of a second, as in the grid. The buttons show after a tap along the top edge, after moving the wall or changing its size, and after closing a photo.
+- On a touch screen, the buttons show after a tap along the top edge, after moving the wall or changing its size, and after closing a photo.
 - The size is that of the longer side of each frame. Each screen remembers it.
-- The quick settings have the picture size, frame shape, border size and fill. The last three are shared with the slideshow. Turn on Fill for a wall without empty space beside upright photos.
+- The quick settings have the picture size, frame shape, border size, fill and Keep top. The last four are shared with the slideshow. Turn on Fill for a wall without empty space beside upright photos.
 - Borders get thinner together with small pictures.
 - The cursor hides after 2 seconds without movement, as in the slideshow, but not while a menu is open.
 - The first time, the server makes a tiny copy of each photo, so places can stay empty for a while. [Indexing](#index-folders) makes them before. They take about 5 KB for each photo, in `wall.db` in the cache folder, and at most a tenth of **Max cache size**.
@@ -556,6 +557,7 @@ The admin page is the easiest way to change settings. They are stored in `/confi
 | `transition` | `fade` | `fade`, `crossfade`, `slide`, `flip`, `scale` or `random`. See [Transitions](#transitions) |
 | `kenBurns` | `true` | Ken Burns: each photo moves slowly and zooms while it is shown. Zoom is 25% and pan 12.5%, and in grids with a `gridSize` from 11 to 16, 31% and 19% of the frame. In larger grids photos stay still, because moving more at once is too much for many devices. It replaces `imageZoom` and `imagePan`, and is on if either of them was |
 | `imageFill` | `false` | Fill: `true` crops photos to fill their space |
+| `keepTop` | `true` | Keep top: with Fill, a fifth of what is cut off a photo's height is at the top and the rest at the bottom, so that fewer heads are cut off. With `false` it is half and half. It is for the slideshow and the picture wall |
 
 ### Grid
 

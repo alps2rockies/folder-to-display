@@ -183,6 +183,7 @@ export type ClientSettingsDto = {
     weatherIconUrl?: string | null;
     kenBurns?: boolean;
     imageFill?: boolean;
+    keepTop?: boolean; // Fill crops less at the top than at the bottom
     playAudio?: boolean;
     gridSize?: number;
     gridShape?: string;

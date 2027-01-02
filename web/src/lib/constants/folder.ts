@@ -1,3 +1,4 @@
+import { topShare } from './crop';
 import type { ClientSettingsDto } from '$lib/immichFrameApi';
 import type { View } from '$lib/components/wall-page/wall-images';
 import { LARGEST_IN_SHEET, MAX_SIZE, MIN_SIZE, wallFrame, WHOLE_BLOCK, type Places } from './wall';
@@ -83,7 +84,7 @@ export function pictureAt(view: View, settings: ClientSettingsDto, column: numbe
 	const [w, h] = fits ? [width, width / ratio] : [height * ratio, height];
 	return {
 		left: view.width / 2 + (column - view.x) * across + (width - w) / 2,
-		top: view.height / 2 + (row - view.y) * down + (height - h) / 2,
+		top: view.height / 2 + (row - view.y) * down + (height - h) * topShare(settings),
 		width: w,
 		height: h
 	};

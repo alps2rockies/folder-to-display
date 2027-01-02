@@ -48,6 +48,7 @@
 		'transition',
 		'kenBurns',
 		'imageFill',
+		'keepTop',
 		'gridSpeed',
 		'gridSize',
 		'gridShape',

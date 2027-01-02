@@ -6,6 +6,7 @@ export interface ViewedPhoto {
 	src: string; // the copy that is already on screen
 	ratio: number; // width divided by height
 	from: { left: number; top: number; width: number; height: number }; // where it is on screen
+	crop?: string; // its object-position there, if it isn't the middle that shows
 	video?: boolean; // one of the picture wall, which the player opens
 }
 
@@ -172,6 +173,9 @@ export const galleryAtTop = writable(false);
 
 // Two fingers are held to turn off the shield, so they don't pinch until they are up
 export const holdingShield = writable(false);
+
+// The fingers that are down, or were last, may be the third quick tap with two of them. It turns on the shield and does nothing else.
+export const thirdTwoFingerTap = writable(false);
 
 // The symbol that shows for a moment after a swipe or a key has paused the slideshow or let it go on
 export const pauseShown = writable<'pause' | 'play' | undefined>(undefined);

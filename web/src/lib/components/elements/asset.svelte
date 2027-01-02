@@ -7,6 +7,7 @@
 	} from '$lib/immichFrameApi';
 	import { configStore } from '$lib/stores/config.store';
 	import { colorsTried, slideshowWaits } from '$lib/stores/viewer.store';
+	import { cropPosition } from '$lib/constants/crop';
 	import { isVideoAsset } from '$lib/constants/asset-type';
 	import { decodeBase64 } from '$lib/utils';
 	import { thumbHashToDataURL } from 'thumbhash';
@@ -240,6 +241,7 @@
 				class="{imageFill
 					? 'w-screen max-h-screen h-dvh-safe object-cover'
 					: 'max-h-screen h-dvh-safe max-w-full object-contain'} w-full h-full"
+				style:object-position={cropPosition($configStore)}
 				src={asset[0]}
 				alt="data"
 				onerror={() => {

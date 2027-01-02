@@ -3,6 +3,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { configStore } from '$lib/stores/config.store';
 	import { isTallAsset, isWideAsset } from '$lib/constants/asset-type';
+	import { cropPosition } from '$lib/constants/crop';
 	import { gridLayout, gridMovement } from '$lib/constants/grid';
 	import { enter, leave, pickKind, type Kind } from '$lib/constants/transitions';
 	import { gridTiming } from '$lib/constants/timing';
@@ -922,6 +923,7 @@
 					>
 						<img
 							class="h-full w-full {$configStore.imageFill ? 'object-cover' : 'object-contain'}"
+							style:object-position={cropPosition($configStore)}
 							class:moving={movement}
 							class:still={status === ProgressBarStatus.Paused || $slideshowWaits}
 							style:--from={movement?.from}

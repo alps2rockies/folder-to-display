@@ -34,6 +34,9 @@
 	const isTouchDevice = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 	const BUDGET = (isTouchDevice ? 90 : 240) * 1e6; // bytes of pictures in memory. The wall may be under it.
 
+	// Keep top is only for the slideshow and the wall
+	const settingsNow = () => ({ ...$state.snapshot($configStore), keepTop: false });
+
 	let canvas: HTMLCanvasElement;
 	let ctx: CanvasRenderingContext2D;
 	let grid = $state.raw(first);
@@ -54,7 +57,7 @@
 		onstart: begin,
 		keepIn: () => grid.keepIn(view, $configStore)
 	});
-	const images = untrack(() => new WallImages(grid, new Set(), $state.snapshot($configStore), view.density, BUDGET, draw));
+	const images = untrack(() => new WallImages(grid, new Set(), settingsNow(), view.density, BUDGET, draw));
 
 	function draw() {
 		if (!frameAsked && !stopped) frameAsked = requestAnimationFrame(frame);
@@ -90,7 +93,7 @@
 
 	const placeOf = (id: string, ratio: number) => {
 		const { column, row } = grid.placeOf(id);
-		return pictureAt(view, $configStore, column, row, ratio);
+		return pictureAt(view, settingsNow(), column, row, ratio);
 	};
 
 	function drawRing() {
@@ -105,9 +108,9 @@
 	}
 
 	$effect(() => {
-		const settings = $configStore;
+		const settings = settingsNow();
 		untrack(() => {
-			images.setSettings($state.snapshot(settings));
+			images.setSettings(settings);
 			changed();
 		});
 	});
@@ -121,7 +124,7 @@
 		const id = grid.cells[grid.index(column, row)];
 		if (id === photo.id) return leave();
 		const picked = images.pick(column, row);
-		onpick({ id, ...picked, from: pictureAt(view, $configStore, column, row, picked?.ratio ?? 1) });
+		onpick({ id, ...picked, from: pictureAt(view, settingsNow(), column, row, picked?.ratio ?? 1) });
 	}
 
 	/** The photo grows from its place, or from the middle if that isn't on the screen */

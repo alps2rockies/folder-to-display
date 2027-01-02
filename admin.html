@@ -320,6 +320,7 @@ const GROUPS = {
     ["accent", "Accent color", "swatches", ACCENTS],
     ["borderSize", "Border size", "range", { max: 40 }],
     ["imageFill", "Fill", "checkbox"],
+    ["keepTop", "Keep top (Fill crops less at the top)", "checkbox"],
     ["kenBurns", "Ken Burns (moves slowly)", "checkbox"],
   ],
   Favorites: [
@@ -572,7 +573,7 @@ for (const [title, fields] of Object.entries(GROUPS)) {
 
 const moving = Object.assign(document.createElement("div"), { className: "in-row" });
 labels.imageFill.before(moving);
-moving.append(labels.imageFill, labels.kenBurns);
+moving.append(labels.imageFill, labels.keepTop, labels.kenBurns);
 const movingHint = Object.assign(document.createElement("p"), { id: "moving-hint", className: "hint", textContent: "Ken Burns is off at grid size 17 and up" });
 moving.append(movingHint);
 
@@ -600,6 +601,7 @@ for (const key of ["photoTime", "gridSize", "gridShape", "gridWideCells"]) {
 inputs.accent.addEventListener("input", showAccent);
 inputs.layout.addEventListener("input", showLayout);
 inputs.gridSize.addEventListener("input", showMoving);
+inputs.imageFill.addEventListener("input", showMoving);
 inputs.transition.addEventListener("input", () => (inputs.transition.exact = undefined));
 
 function showAccent() {
@@ -622,6 +624,7 @@ function showTiming() {
 function showMoving() {
   const off = inputs.layout.value === "grid" && read(inputs.gridSize) > 16;
   inputs.kenBurns.disabled = off;
+  inputs.keepTop.disabled = !inputs.imageFill.checked; // nothing is cropped without Fill
   movingHint.hidden = !off;
 }
 
