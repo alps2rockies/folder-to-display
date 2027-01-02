@@ -8,7 +8,7 @@ import { derived, get } from 'svelte/store';
 export type Mode = 'wall' | 'slideshow' | 'gallery' | 'videos';
 
 const allModes: { mode: Mode; text: string; icon: string }[] = [
-	{ mode: 'wall', text: 'Picture wall', icon: pictureWall },
+	{ mode: 'wall', text: 'Picture Wall', icon: pictureWall },
 	{ mode: 'slideshow', text: 'Slideshow', icon: mdiPlayBoxMultipleOutline },
 	{ mode: 'gallery', text: 'Photo Folders', icon: photoFolders },
 	{ mode: 'videos', text: 'Video Folders', icon: mdiMovieOpenOutline }

@@ -456,7 +456,7 @@
 	id="wall"
 	use:resizing
 	class="fixed inset-0 z-140 overflow-hidden bg-frame-secondary text-frame-primary"
-	aria-label="Picture wall"
+	aria-label="Picture Wall"
 >
 	<canvas
 		bind:this={canvas}

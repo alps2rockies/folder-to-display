@@ -192,7 +192,7 @@ export type ClientSettingsDto = {
     borderSize?: number;
     accent?: string;
     keepAwake?: boolean;
-    openIn?: 'slideshow' | 'gallery' | 'wall';
+    openIn?: 'slideshow' | 'gallery' | 'videos' | 'wall';
     gallerySize?: number;
     galleryNames?: boolean;
     wallSize?: number;

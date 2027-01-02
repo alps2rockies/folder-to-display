@@ -307,7 +307,7 @@ const GROUPS = {
       25, 30, 40, 50, 60, 90, 120, 180, 300, 600, 900, 1800, 3600], show: duration }],
     ["fadeTime", "Animation length", "range", { max: 5, step: 0.1, show: fadeText }],
   ],
-  "Picture wall": [
+  "Picture Wall": [
     ["wallSize", "Picture size", "range", { choices: [10, 12, 14, 17, 20, 24, 28, 34, 40, 48, 56, 68, 80, 95, 110, 135, 160,
       190, 225, 270, 320, 380, 450, 535, 640, 760, 900, 1075, 1280, 1500], show: (size) => `${size} px` }],
     ["wallVideos", "Include videos", "checkbox"],
@@ -332,7 +332,7 @@ const GROUPS = {
     ["folderOrder", "Order of photos and videos (for all screens)", [["name", "File name"], ["newest", "Date, newest first"], ["oldest", "Date, oldest first"]]],
   ],
   "When the app opens": [
-    ["openIn", "Open the app in", [["slideshow", "Slideshow"], ["gallery", "Photo Folders"], ["wall", "Picture wall"]]],
+    ["openIn", "Open the app in", [["slideshow", "Slideshow"], ["gallery", "Photo Folders"], ["videos", "Video Folders"], ["wall", "Picture Wall"]]],
   ],
   "Phones and tablets": [
     ["keepAwake", "Keep screen on (HTTPS)", "checkbox"],

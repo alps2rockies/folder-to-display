@@ -1096,7 +1096,7 @@ class Library:
         return not (types and self.expects_favorites(default_only, types))
 
     def playing(self, default_only, types):
-        """The ids of all photos that the slideshow plays, for the picture wall."""
+        """The ids of all photos that the slideshow plays, for the Picture Wall."""
         if not self.refresh_and_check(default_only, types):
             return []
         favorites = self.playable_favorites(default_only, types) if types else None
@@ -1143,7 +1143,7 @@ class Videos(Library):
             self.scan_soon()
 
     def on_wall(self, default_only):
-        """The ids of all videos for the picture wall"""
+        """The ids of all videos for the Picture Wall"""
         self.refresh()
         with self.lock:
             return list(self.default_ids if default_only else self.ids)
@@ -1825,7 +1825,7 @@ class Cache:
         self.folder, self.limit = folder, limit
         self.items, self.size = OrderedDict(), 0  # name: (bytes, time of last use on disk)
         self.resizing = 0  # copies being made now, for the message on the screens
-        self.tiles = 0  # bytes that the tiny copies for the picture wall take of the limit
+        self.tiles = 0  # bytes that the tiny copies for the Picture Wall take of the limit
         self.lock = threading.Lock()
         folder.mkdir(parents=True, exist_ok=True)
         for file in folder.glob("*.tmp"):  # left by an interrupted write
@@ -2000,7 +2000,7 @@ def make_copies(path, sizes, cache, slots):
 
 
 class Tiles:
-    """Tiny copies of photos for the picture wall, which shows thousands at once. They are all in one file, and a
+    """Tiny copies of photos for the Picture Wall, which shows thousands at once. They are all in one file, and a
     screen gets many of them as one image. Those made longest ago are deleted first."""
     SIZE, SMALLEST = 128, 16  # longest edge of the copies that are kept. The others are made from the larger one.
     SIZES = (SMALLEST, 32, 64, SIZE)
@@ -2145,7 +2145,7 @@ class Tiles:
                         self.make(path)
             except Exception as error:
                 failed = True
-                print(f"Skipping {path} on the picture wall: {error}")
+                print(f"Skipping {path} on the Picture Wall: {error}")
             with self.changed:
                 self.making.discard(key)
                 if failed:
@@ -2452,7 +2452,7 @@ FRAME_SHAPES = {"9:16": 9 / 16, "2:3": 2 / 3, "3:4": 3 / 4, "4:5": 4 / 5, "1:1":
 CHOICES = {"gridShape": tuple(FRAME_SHAPES), "layout": ("single", "splitview", "tripleview", "quadview", "grid"), "style": ("none", "solid", "transition", "blur"),
            "transition": ("fade", "crossfade", "slide", "flip", "scale", "random"),
            "accent": ("blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "lightgrey", "darkgrey", "contrast"),
-           "theme": ("night", "day", "auto"), "openIn": ("slideshow", "gallery", "wall"), "folderOrder": ("name", "newest", "oldest"),
+           "theme": ("night", "day", "auto"), "openIn": ("slideshow", "gallery", "videos", "wall"), "folderOrder": ("name", "newest", "oldest"),
            "background": ("blur", "black", "offblack", "darkgrey", "grey", "lightgrey", "white")}
 PATTERNS = {
     "language": r"[a-z]{2}([A-Z]{2})?",
@@ -2882,7 +2882,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             return page[len(SEARCH):].strip()[:LONGEST_SEARCH] if page.startswith(SEARCH) else None
 
         def on_wall(self, client):
-            """The photos and videos of the picture wall. The filter goes for both, unless it matches nothing at all."""
+            """The photos and videos of the Picture Wall. The filter goes for both, unless it matches nothing at all."""
             shielded, wanted = self.default_only(client), self.wanted(client)
             photos = library.playing(shielded, wanted)
             if not self.config_value(client, "wallVideos"):
@@ -2901,7 +2901,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             return devices.settings(client).get(key, settings[key])
 
         def show_wall(self, client, known):
-            """The ids of all photos for the picture wall, and then of the videos, 16 bytes each. Before them are 4 bytes
+            """The ids of all photos for the Picture Wall, and then of the videos, 16 bytes each. Before them are 4 bytes
             that tell whether they are the same, and the number of videos."""
             photos, clips = self.on_wall(client)
             data = struct.pack("<I", len(clips)) + bytes.fromhex("".join(photos + clips).replace("-", ""))

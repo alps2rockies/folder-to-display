@@ -5,7 +5,7 @@ export const photoFolders =
 	'M6.48 6.48V15.68H21.2V6.48H6.48Z' +
 	'M9.24 13.84L11.82 10.44L13.66 12.64L15.86 9.7L18.9 13.84Z';
 
-/** Pictures of different shapes, one with the mountains of the gallery symbol, for the picture wall */
+/** Pictures of different shapes, one with the mountains of the gallery symbol, for the Picture Wall */
 export const pictureWall =
 	'M3.4 1.5h9a1.9 1.9 0 0 1 1.9 1.9v9.2a1.9 1.9 0 0 1-1.9 1.9h-9a1.9 1.9 0 0 1-1.9-1.9v-9.2a1.9 1.9 0 0 1 1.9-1.9zM3.3 3.3v9.4h9.2v-9.4z' +
 	'M4.2 11.8l2.5-3.3 1.8 2.1 2.1-2.9 2.6 4.1z' +

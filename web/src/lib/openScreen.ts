@@ -21,7 +21,10 @@ export const openScreen = async (url: URL) => {
 
 	const [, address] = url.pathname.match(/^\/(gallery|videos|wall|slideshow|shield)\/?$/) ?? [];
 	const isView = address === 'gallery' || address === 'videos' || address === 'wall';
-	openView(address ? (isView ? address : 'slideshow') : configRequest.data.openIn);
+	const { openIn, hasVideos } = configRequest.data;
+	// The slideshow if this screen has no videos at the moment
+	const chosen = openIn === 'videos' && !hasVideos ? 'slideshow' : openIn;
+	openView(address ? (isView ? address : 'slideshow') : chosen);
 	// No photos are loaded until the quick settings have saved it
 	if (address === 'shield' && !configRequest.data.defaultOnly) shieldPending.set(true);
 };
