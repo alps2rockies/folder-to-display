@@ -499,7 +499,11 @@ These are shared by all screens:
   Screens follow within about a minute. Those that are on can also be turned off in the [filter menu](#filter-menu), and then have "Off in the filter menu" beside them here.
 - **Default:** the source that screens show while [the shield](#the-shield) is on.
 - **Destructive mode:** allows [deleting](#delete-photos-and-videos).
-- **Check for new photos every:** 10 seconds to 24 hours. "Rescan photos now" does it at once.
+- **Check for new photos:** videos too. "Rescan photos now" does it at once, and so does a start of the container.
+  - **Every…:** 1 to 24 hours, or 2 to 7 days. The check waits until a screen is open, so your disks can sleep.
+  - **Daily at…:** at this time each day, also if no screen is open. It is the time zone of the container. Unraid sets that by itself.
+    With Docker Compose or `docker run`, set the variable `TZ`, for example to `Europe/Zurich`, or it is UTC. The admin page shows the server's clock.
+  - A shorter time from an older version stays until you move the slider.
 - **Max image size:** the longest edge of a resized copy. Larger is sharper but uses more space. Changing it clears the
   cache. Grids use copies of 400 or 800 pixels, and this size only for larger frames.
 - **Photos processed at once:** more fills the cache faster, but uses more memory and processor.
@@ -623,7 +627,9 @@ The admin page is the easiest way to change settings. They are stored in `/confi
 
 | Setting | Default | Values |
 | --- | --- | --- |
-| `rescanSeconds` | `300` | How often new photos are looked for, 10 to 86400 seconds |
+| `rescanMode` | `every` | When new photos are looked for: `every` uses `rescanSeconds`, and `daily` uses `rescanAt` |
+| `rescanSeconds` | `3600` | How often, 10 to 604800 seconds |
+| `rescanAt` | `03:00` | The time of day, from `00:00` to `23:59`, in the time zone of the container |
 | `maxImageSize` | `2560` | Longest edge of a resized copy, 256 to 7680 pixels |
 | `photosProcessed` | `4` | Photos processed at once, 4 to 10 |
 | `sourcesOff` | `[]` | Names of the photo sources that are turned off, for example `["Travel Photos"]` |
