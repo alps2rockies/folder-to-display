@@ -6,6 +6,7 @@ export interface ViewedPhoto {
 	src: string; // the copy that is already on screen
 	ratio: number; // width divided by height
 	from: { left: number; top: number; width: number; height: number }; // where it is on screen
+	crop?: string; // its object-position there, if it isn't the middle that shows
 	video?: boolean; // one of the picture wall, which the player opens
 }
 

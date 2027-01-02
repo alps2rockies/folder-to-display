@@ -22,7 +22,7 @@ WEB = HERE / "web" / "build"
 DEFAULTS = {
     "photoTime": 20, "fadeTime": 1, "transition": "fade", "gridSpeed": 4, "layout": "splitview",
     "gridSize": 5, "gridShape": "4:3",
-    "kenBurns": True, "imageFill": False,
+    "kenBurns": True, "imageFill": False, "keepTop": True,
     "showAlbumName": False, "style": "none", "language": "en",
     "baseFontSize": None, "theme": "night", "background": "blur", "borderSize": 2,
     "gridWideCells": True, "accent": "contrast",
@@ -2228,7 +2228,7 @@ def byte_range(header, size):
     return start, end - start + 1
 
 
-BOOLEANS = ("galleryNames", "favoritesFlat", "destructive", "defaultOnly", "keepAwake", "gridWideCells", "kenBurns", "imageFill", "wallVideos", "wallMotion", "showAlbumName")
+BOOLEANS = ("galleryNames", "favoritesFlat", "destructive", "defaultOnly", "keepAwake", "gridWideCells", "kenBurns", "imageFill", "keepTop", "wallVideos", "wallMotion", "showAlbumName")
 NUMBERS = {"gridSpeed": (1, 500), "photoTime": (1, 3600), "fadeTime": (0, 5), "photosAtOnce": (1, 40),
            "interval": (1, 3600), "transitionDuration": (0, 5), "gridInterval": (0.1, 5), "gridChangeCount": (1, 30),
            "gridColumns": (1, 20), "gridRows": (1, 20), "gridSize": (1, 22), "gallerySize": (2, 24), "wallSize": (10, 1500),
@@ -2392,7 +2392,7 @@ def convert_accent(old):
 
 # What a screen's own menu may change. It needs only the access token, not the admin password.
 QUICK_SETTINGS = ("transition", "gridSpeed", "photoTime", "fadeTime", "layout", "gridSize", "gridShape",
-                  "kenBurns", "imageFill", "theme", "background", "accent",
+                  "kenBurns", "imageFill", "keepTop", "theme", "background", "accent",
                   "borderSize", "gridWideCells", "defaultOnly", "gallerySize", "galleryNames", "wallSize", "wallVideos", "wallMotion",
                   "favoritesFlat", "favoriteFilter")
 
@@ -2449,7 +2449,7 @@ class Devices:
             newer = {k: known.pop(k) for k in (
                 "theme", "background", "borderSize", "gridWideCells", "gridSize", "gridShape",
                 "accentColor", "keepAwake", "photoTime", "fadeTime", "photosAtOnce",
-                "gridSpeed", "accent", "transition", "defaultOnly", "openIn", "gallerySize", "galleryNames", "wallSize", "wallVideos", "wallMotion", "favoritesFlat", "favoriteFilter", "kenBurns") if k in known}
+                "gridSpeed", "accent", "transition", "defaultOnly", "openIn", "gallerySize", "galleryNames", "wallSize", "wallVideos", "wallMotion", "favoritesFlat", "favoriteFilter", "kenBurns", "keepTop") if k in known}
             if known.get("layout") == "quadview":
                 newer["layout"], known["layout"] = "quadview", "tripleview"
             for number, low, high in (("gridColumns", 1, 16), ("gridRows", 1, 16), ("gridChangeCount", 1, 10),

@@ -264,7 +264,7 @@ this order. The one of the current mode is filled. The videos only have one if t
 
 ### Quick settings
 
-The menu at the top right changes the layout, timing or grid, transition, background, accent color, border size, fill, Ken Burns,
+The menu at the top right changes the layout, timing or grid, transition, background, accent color, border size, fill, Keep top (Fill cuts less off the top of photos), Ken Burns,
 2-Up (photos in the grid can take two frames) and Day / Night mode, for that screen only. The buttons beside the screen's name are Full screen (in browsers that allow it), Day / Night mode, and
 Settings, which opens the admin page. In the gallery and on the picture wall, it only has what applies there.
 
@@ -381,7 +381,7 @@ each time, with the same sources, shield and filter. The wall has no end: after 
 
 - On a touch screen, the buttons show after a tap along the top edge, after moving the wall or changing its size, and after closing a photo.
 - The size is that of the longer side of each frame. Each screen remembers it.
-- The quick settings have the picture size, frame shape, border size and fill. The last three are shared with the slideshow. Turn on Fill for a wall without empty space beside upright photos.
+- The quick settings have the picture size, frame shape, border size, fill and Keep top. The last four are shared with the slideshow. Turn on Fill for a wall without empty space beside upright photos.
 - Borders get thinner together with small pictures.
 - The cursor hides after 2 seconds without movement, as in the slideshow, but not while a menu is open.
 - The first time, the server makes a tiny copy of each photo, so places can stay empty for a while. [Indexing](#index-folders) makes them before. They take about 5 KB for each photo, in `wall.db` in the cache folder, and at most a tenth of **Max cache size**.
@@ -547,6 +547,7 @@ The admin page is the easiest way to change settings. They are stored in `/confi
 | `transition` | `fade` | `fade`, `crossfade`, `slide`, `flip`, `scale` or `random`. See [Transitions](#transitions) |
 | `kenBurns` | `true` | Ken Burns: each photo moves slowly and zooms while it is shown. Zoom is 25% and pan 12.5%, and in grids with a `gridSize` from 11 to 16, 31% and 19% of the frame. In larger grids photos stay still, because moving more at once is too much for many devices. It replaces `imageZoom` and `imagePan`, and is on if either of them was |
 | `imageFill` | `false` | Fill: `true` crops photos to fill their space |
+| `keepTop` | `true` | Keep top: with Fill, a fifth of what is cut off a photo's height is at the top and the rest at the bottom, so that fewer heads are cut off. With `false` it is half and half. It is for the slideshow and the picture wall |
 
 ### Grid
 

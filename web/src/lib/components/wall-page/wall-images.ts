@@ -2,6 +2,7 @@ import * as api from '$lib/index';
 import {
 	blockSide, fitted, PHOTO_SIZES, photoCopy, SHEET_SIZES, sheetFor, wallFrame, WHOLE_BLOCK, wrap, type Frame, type Places
 } from '$lib/constants/wall';
+import { topShare } from '$lib/constants/crop';
 import type { ClientSettingsDto } from '$lib/immichFrameApi';
 import { authSecretStore, clientIdentifierStore } from '$lib/stores/persist.store';
 import { get } from 'svelte/store';
@@ -91,7 +92,7 @@ export class WallImages {
 
 	setSettings(settings: ClientSettingsDto) {
 		this.settings = settings;
-		const look = JSON.stringify([settings.gridShape, settings.borderSize, settings.imageFill, this.density]);
+		const look = JSON.stringify([settings.gridShape, settings.borderSize, settings.imageFill, settings.keepTop, this.density]);
 		if (look === this.look) return;
 		this.look = look;
 		this.empty.clear();
@@ -377,7 +378,7 @@ export class WallImages {
 		const frame = width / height;
 		if (this.settings.imageFill) {
 			const [w, h] = ratio > frame ? [sh * frame, sh] : [sw, sw / frame];
-			ctx.drawImage(image, sx + (sw - w) / 2, sy + (sh - h) / 2, w, h, x, y, width, height);
+			ctx.drawImage(image, sx + (sw - w) / 2, sy + (sh - h) * topShare(this.settings), w, h, x, y, width, height);
 		} else {
 			const [w, h] = ratio > frame ? [width, width / ratio] : [height * ratio, height];
 			ctx.drawImage(image, sx, sy, sw, sh, x + (width - w) / 2, y + (height - h) / 2, w, h);
@@ -575,7 +576,7 @@ export class WallImages {
 			const fits = isWide !== !!this.settings.imageFill;
 			const [w, h] = fits ? [width, width / ratio] : [height * ratio, height];
 			[picture.width, picture.height] = [Math.max(1, Math.round(w)), Math.max(1, Math.round(h))];
-			ctx.drawImage(small!.picture, x, y, width, height, (picture.width - width) / 2, (picture.height - height) / 2, width, height);
+			ctx.drawImage(small!.picture, x, y, width, height, (picture.width - width) / 2, (picture.height - height) * topShare(this.settings), width, height);
 		}
 		return { id, ratio, src: picture.toDataURL('image/jpeg', 0.9) };
 	}

@@ -102,6 +102,7 @@
 			id: place.dataset.photo ?? place.dataset.single!,
 			src: image.src,
 			ratio,
+			crop: getComputedStyle(image).objectPosition,
 			from: { left, top, width: from.width, height: from.height }
 		};
 	}
@@ -919,7 +920,7 @@
 			const grid = new FolderGrid(ids, settings, start);
 			grid.open(start, settings, photo.id);
 			const { column, row } = grid.placeOf(photo.id);
-			growFrom = pictureAt(start, settings, column, row, photo.ratio);
+			growFrom = pictureAt(start, { ...settings, keepTop: false }, column, row, photo.ratio);
 			if (zoom > 1) glideTo(1, { x: width / 2, y: height / 2 });
 			message = '';
 			endFlash();
@@ -1889,7 +1890,7 @@
 					class:gliding
 					class:passing
 					style:--glide="{GLIDE_MS}ms"
-					style="left: {box.left}px; top: {box.top}px; width: {box.width}px; height: {box.height}px; transform: translate({place.x}px, {place.y}px) scale({zoom});"
+					style="left: {box.left}px; top: {box.top}px; width: {box.width}px; height: {box.height}px; transform: translate({place.x}px, {place.y}px) scale({zoom}); object-position: {$viewedPhoto.crop ?? 'center'};"
 					src={preview?.url ?? shown?.url ?? $viewedPhoto.src}
 					alt=""
 					draggable="false"

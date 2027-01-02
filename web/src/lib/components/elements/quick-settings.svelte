@@ -840,7 +840,7 @@
 	});
 </script>
 
-{#snippet checkbox(key: 'kenBurns' | 'imageFill' | 'wallMotion' | 'gridWideCells', text: string, disabled = false)}
+{#snippet checkbox(key: 'kenBurns' | 'imageFill' | 'keepTop' | 'wallMotion' | 'gridWideCells', text: string, disabled = false)}
 	<label class="flex items-center gap-3" class:opacity-50={disabled}>
 		<input
 			class="size-5"
@@ -1033,6 +1033,7 @@
 				{@render borderSizes()}
 				<div class="flex flex-wrap gap-6">
 					{@render checkbox('imageFill', 'Fill')}
+					{@render checkbox('keepTop', 'Keep top', !values.imageFill)}
 					{@render checkbox('wallMotion', 'Ken Burns')}
 				</div>
 			{:else if !$galleryOpen}
@@ -1116,6 +1117,7 @@
 			<div>
 				<div class="flex flex-wrap gap-6">
 					{@render checkbox('imageFill', 'Fill')}
+					{@render checkbox('keepTop', 'Keep top', !values.imageFill)}
 					{@render checkbox('kenBurns', 'Ken Burns', !canMove(values))}
 					{#if isGrid}{@render checkbox('gridWideCells', '2-Up')}{/if}
 				</div>
