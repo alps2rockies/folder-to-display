@@ -1,11 +1,23 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import { mdiShieldCheck, mdiShieldOutline } from '@mdi/js';
 	import Icon from './icon.svelte';
 	import { modes } from '$lib/modes';
 	import { chooseOpening, endOpening, holdOpening, leaveOpening, opening, openingShown } from '$lib/opening';
+	import { configStore } from '$lib/stores/config.store';
+	import { shieldPending, shieldPressed } from '$lib/stores/shield.store';
 	import { CANVAS_HEIGHT, CANVAS_WIDTH, drawSplash, playSplash } from '$lib/splash';
 
 	let canvas: HTMLCanvasElement;
+
+	const shield = $derived($shieldPending ?? !!$configStore.defaultOnly);
+	const hasShield = $derived(!!$configStore.defaultSource || shield);
+
+	let byMouse = false; // the last press. A mouse keeps the buttons as long as it is on them.
+	function onShield(event: MouseEvent) {
+		holdOpening(!(byMouse && event.detail)); // 0 is a key
+		$shieldPressed = true;
+	}
 
 	onMount(() => {
 		$openingShown = true;
@@ -28,7 +40,7 @@
 		if (at === mouseAt) return;
 		const moved = !!mouseAt;
 		mouseAt = at;
-		if (!(event.target as Element).closest('#opening-modes')) leaveOpening();
+		if (!(event.target as Element).closest('[data-opening]')) leaveOpening();
 		else if (moved) holdOpening();
 	}
 
@@ -56,7 +68,7 @@
 		aria-label="Loading"
 	></canvas>
 	{#if $opening}
-		<div id="opening-modes" role="group" aria-label="Open">
+		<div id="opening-modes" data-opening role="group" aria-label="Open">
 			{#each $modes as { mode, text, icon } (mode)}
 				<button
 					type="button"
@@ -70,22 +82,48 @@
 				</button>
 			{/each}
 		</div>
+		{#if hasShield}
+			<button
+				type="button"
+				id="opening-shield"
+				data-opening
+				role="switch"
+				aria-checked={shield}
+				aria-label="Only show default source"
+				title="Only show default source"
+				onpointerdown={(event) => (byMouse = event.pointerType === 'mouse')}
+				onclick={onShield}
+			>
+				<Icon path={shield ? mdiShieldCheck : mdiShieldOutline} size="1.7rem" ariaHidden />
+			</button>
+		{/if}
 	{/if}
 </div>
 
 <style>
 	/* At the top of the screen, below the camera of a phone */
-	#opening-modes {
+	#opening-modes,
+	#opening-shield {
+		--modes-top: max(0.75rem, env(safe-area-inset-top, 0px) + 0.5rem);
 		position: absolute;
 		left: 50%;
-		top: max(0.75rem, env(safe-area-inset-top, 0px) + 0.5rem);
+		top: var(--modes-top);
 		z-index: 1;
-		display: flex;
-		gap: 0.5rem;
 		pointer-events: auto;
 		translate: -50% 0;
 	}
-	#opening-modes button {
+	#opening-modes {
+		display: flex;
+		gap: 0.5rem;
+	}
+	/* Its middle is two thirds of the way up from the photos to the modes, but it never covers those */
+	#opening-shield {
+		--modes-end: calc(var(--modes-top) + 2.8rem);
+		--photos-top: calc(50% - var(--width) * 0.172); /* as splash.ts draws them */
+		top: max(var(--modes-end) + 0.5rem, var(--modes-end) + (var(--photos-top) - var(--modes-end)) / 3 - 1.4rem);
+	}
+	#opening-modes button,
+	#opening-shield {
 		display: grid;
 		place-items: center;
 		width: 2.8rem;
@@ -95,11 +133,20 @@
 		background: color-mix(in srgb, var(--primary-color) 14%, var(--secondary-color));
 		cursor: pointer;
 	}
-	#opening-modes button:hover {
+	#opening-modes button:hover,
+	#opening-shield:hover {
 		background: color-mix(in srgb, var(--primary-color) 26%, var(--secondary-color));
 	}
 	#opening-modes button.current {
 		color: var(--secondary-color);
 		background: var(--primary-color);
+	}
+	/* The same red as in the filter menu */
+	#opening-shield[aria-checked='false'] {
+		color: #fff;
+		background: #8e3b3b;
+	}
+	#opening-shield[aria-checked='false']:hover {
+		background: #a34646;
 	}
 </style>
