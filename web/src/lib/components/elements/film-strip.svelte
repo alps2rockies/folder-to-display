@@ -44,6 +44,7 @@
 	let count = $state(0);
 	let version = $state(0); // of the list
 	let filled = -1; // the version that the ids are from
+	let order = ''; // how the list is sorted
 	let asked = new Set<number>(); // the parts
 	let retryTimer: number | undefined;
 
@@ -84,11 +85,12 @@
 			const found = await list(id, part * PART, PART);
 			if (now !== version) return;
 			// Photos were added or taken away meanwhile
-			if (found.count !== count && id === spot.id) {
+			if ((found.count !== count || (order && found.order !== order)) && id === spot.id) {
 				version++;
 				asked = new Set([part]);
 				count = found.count;
 			}
+			order = found.order;
 			const before = filled === version ? ids : {};
 			filled = version;
 			ids = { ...before, ...Object.fromEntries(found.ids.map((x, i) => [found.from + i, x])) };

@@ -327,6 +327,9 @@ const GROUPS = {
     ["favoriteTypes", "Types in use, in order (up to 7, for all screens)", "types"],
     ["favoriteFilter", "Show only (nothing ticked shows everything)", "types"],
   ],
+  Folders: [
+    ["folderOrder", "Order of photos and videos (for all screens)", [["name", "File name"], ["newest", "Date, newest first"], ["oldest", "Date, oldest first"]]],
+  ],
   "When the app opens": [
     ["openIn", "Open the app in", [["slideshow", "Slideshow"], ["gallery", "Photo Folders"], ["wall", "Picture wall"]]],
   ],
@@ -635,7 +638,7 @@ function showLayout() {
   transition.exact = isGrid && chosen === "crossfade" ? chosen : undefined;
   transition.value = transition.exact ? "fade" : chosen;
 }
-const SERVER_ONLY = ["cacheLimit", "maxImageSize", "rescanSeconds", "photosProcessed", "destructive", "favoriteOrder", "favoriteTypes"]; // shared by all screens
+const SERVER_ONLY = ["cacheLimit", "maxImageSize", "rescanSeconds", "photosProcessed", "destructive", "favoriteOrder", "favoriteTypes", "folderOrder"]; // shared by all screens
 
 let data = null; // the server's last answer
 // The photo sources and the video sources. Not saved yet are `edits`, which are name: on or off, and `chosen`,

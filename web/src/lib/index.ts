@@ -82,6 +82,7 @@ export interface GalleryFolder {
 	everywhere?: boolean; // what is marked in all folders, in one list
 	total?: number; // of the photos in that list or found by a search, which can be more than are listed
 	totalFolders?: number; // the same for the folders that a search has found
+	unread?: number; // dates that the server still has to read. The photos are sorted by name until then.
 }
 
 type GalleryItem<T = object> = T & {
@@ -222,6 +223,7 @@ export interface PhotoAround {
 	mark: string; // the type of favorite that it is, or empty
 	name: string; // of the file
 	destructive: boolean; // photos can be deleted, by those who are signed in
+	unread: number; // dates that the server still has to read, before the photos can be sorted by them
 }
 
 /** Beside it in its folder, there only those that the filter shows, in the list of favorites, or in a search with this id */
@@ -243,6 +245,7 @@ export interface PhotoList {
 	from: number; // the place of the first one in the whole list, from 0
 	position: number; // of the photo that was asked for, from 1
 	count: number; // of the whole list
+	order: string; // how it is sorted, which changes once the dates are known
 }
 
 /** The same photos that getPhotoAround goes through. Without `from`, the photo is in the middle of them. At most 5000 at once. */

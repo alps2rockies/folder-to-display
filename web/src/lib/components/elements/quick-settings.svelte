@@ -102,6 +102,7 @@
 	});
 	const background = $derived($galleryOpen ? inGallery(values.background) : values.background);
 	const isGrid = $derived(values.layout === 'grid');
+	const byDate = $derived((values.folderOrder ?? 'name') !== 'name');
 
 	// The slider position nearest to a time that was typed on the admin page
 	const timeStep = $derived.by(() => {
@@ -125,6 +126,11 @@
 	let hideTimer: number | undefined;
 	let saveTimer: number | undefined;
 	let saving = Promise.resolve();
+	let direction: 'newest' | 'oldest' = $state('newest'); // comes back when the order by date is turned on again
+	$effect(() => {
+		const order = values.folderOrder;
+		if (order === 'newest' || order === 'oldest') direction = order;
+	});
 
 	function onActivity() {
 		buttonVisible = true;
@@ -985,7 +991,35 @@
 					{@render checkbox('imageFill', 'Fill')}
 					{@render checkbox('wallMotion', 'Ken Burns')}
 				</div>
-			{:else if !$galleryOpen}
+			{:else if $galleryOpen}
+				<div>
+					<div class="row min-h-9">
+						<label class="flex items-center gap-3">
+							<input
+								id="by-date"
+								class="size-5"
+								type="checkbox"
+								checked={byDate}
+								onchange={(event) => change({ folderOrder: event.currentTarget.checked ? direction : 'name' })}
+							/>
+							Order by date
+						</label>
+						{#if byDate}
+							<select
+								id="date-order"
+								style="width: 9rem"
+								aria-label="Order by date"
+								value={values.folderOrder}
+								onchange={(event) => change({ folderOrder: event.currentTarget.value as 'newest' | 'oldest' })}
+							>
+								<option value="newest">Newest first</option>
+								<option value="oldest">Oldest first</option>
+							</select>
+						{/if}
+					</div>
+					<p class="mt-1 text-sm opacity-75">The order applies to all screens.</p>
+				</div>
+			{:else}
 			<label class="row">
 				Layout
 				<select

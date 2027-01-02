@@ -198,6 +198,7 @@ export type ClientSettingsDto = {
     wallVideos?: boolean;
     wallMotion?: boolean; // it moves slowly by itself
     favoritesFlat?: boolean;
+    folderOrder?: 'name' | 'newest' | 'oldest'; // how photos are sorted in folders, the same on all screens
     favoriteTypes?: string[]; // those in use, up to seven, in their order
     favoriteFilter?: string[]; // this screen shows only these types, or everything if empty
     favoritesVersion?: number; // changes with the favorites, if there is a filter

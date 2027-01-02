@@ -142,7 +142,24 @@
 
 	/** Which photos the arrows go through */
 	const among = () => $chosenFound?.search || ($galleryOpen && ($searchOpen || $galleryAmong)) || 'filter';
-	const lookAround = (id: string) => api.getPhotoAround(id, among());
+	// Once the server has read the dates of the photos, others are beside this one
+	const DATES_MS = 2000;
+	let datesTimer: number | undefined;
+	let datesAsked = $state(0);
+
+	function lookAround(id: string) {
+		const asked = api.getPhotoAround(id, among());
+		window.clearTimeout(datesTimer);
+		asked.then(
+			({ unread }) => {
+				if (!unread || $viewedPhoto?.id !== id) return;
+				window.clearTimeout(datesTimer);
+				datesTimer = window.setTimeout(() => datesAsked++, DATES_MS);
+			},
+			() => {}
+		);
+		return asked;
+	}
 
 	let mark: string | undefined = $state(); // the type of favorite that it is or empty for none, once it is known
 
@@ -189,8 +206,8 @@
 		flash = flight = undefined;
 	}
 
-	// Another filter also changes which photos are beside this one
-	const filterNow = $derived(`${$configStore.favoriteFilter} ${$configStore.favoriteTypes}`);
+	// Another filter or order also changes which photos are beside this one
+	const filterNow = $derived(`${$configStore.favoriteFilter} ${$configStore.favoriteTypes} ${$configStore.folderOrder} ${datesAsked}`);
 	let filterBefore = '';
 	$effect(() => {
 		const changed = filterBefore && filterBefore !== filterNow;
@@ -906,9 +923,17 @@
 		$playingPhotos = playMenu = false;
 		try {
 			const ids: string[] = [];
+			let order = '';
 			for (let count = 1; ids.length < count; ) {
 				const part = await api.getPhotoList(photo.id, among(), ids.length, FOLDER_PART);
 				if (!part.ids.length) break;
+				if (order && part.order !== order) {
+					// The dates became known meanwhile
+					ids.length = 0;
+					order = '';
+					continue;
+				}
+				({ order } = part);
 				ids.push(...part.ids);
 				({ count } = part);
 			}

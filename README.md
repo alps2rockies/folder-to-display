@@ -266,7 +266,7 @@ this order. The one of the current mode is filled. The videos only have one if t
 
 The menu at the top right changes the layout, timing or grid, transition, background, accent color, border size, fill, Ken Burns,
 2-Up (photos in the grid can take two frames) and Day / Night mode, for that screen only. The buttons beside the screen's name are Full screen (in browsers that allow it), Day / Night mode, and
-Settings, which opens the admin page. In the gallery and on the picture wall, it only has what applies there.
+Settings, which opens the admin page. In the gallery and on the picture wall, it only has what applies there. In the gallery, that includes [Order by date](#order-by-date), which is for all screens.
 
 ![The quick settings menu over a grid of photos](docs/quick-settings.jpg)
 
@@ -340,7 +340,7 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 **Photo Folders** at the top right opens it, see [Modes](#modes). After 10 minutes without input, it goes back to the slideshow.
 
 - **Order:** the top shows the first folders of all sources in one list. If two have the same name, each shows its source. Folders come first, with the
-  number of photos inside, then photos by file name. Sources that are turned off, and files the app can't show, are left out.
+  number of photos inside, then photos by file name or [by date](#order-by-date). Sources that are turned off, and files the app can't show, are left out.
 - **Go up a folder:** the arrow or a name in the path at the top, Back, Backspace or Escape. On a touch screen, swipe left or right until the arrow is
   full, tap with two fingers, or pinch again at the smallest size. Escape and Back first close what is open.
 - **Size:** pinch, Ctrl and scroll wheel, + and -, or the slider at the bottom right. Each screen remembers it for up to 1,000 folders, but not for search results. Other folders use the size of the one above.
@@ -349,6 +349,16 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 - **Controls:** with a mouse, they hide 1.6 seconds after it stops, and the bar shows near the top. On a touch screen, the bar hides when you scroll down, and comes back when you scroll up or
   tap an empty spot. The slider and "i" show while you scroll. All of them stay while something is selected. The bar also stays while the
   tiles don't reach the bottom of the window.
+
+#### Order by date
+
+Tick **Order by date** in the quick settings of Photo Folders or Video Folders, and choose **Newest first** or **Oldest first**. Unlike the other quick settings, it applies to all
+screens, and anyone at a screen can change it. Other open screens follow within about a minute. It is on the admin page too.
+
+- Photos are sorted by the date they were taken. Those without one, and all videos, use the date of the file. Folders stay first, by name.
+- It also goes for favorites, search results, the arrows and film strip of a large photo, and the view of its whole folder. If a list is too long to show completely, only what is listed is sorted.
+- The first time, the server has to open each photo of the folder once. They stay sorted by name until "Reading dates…" ends. [Indexing](#index-folders) reads the dates before.
+- The dates are kept in `dates.db` in the cache folder. Cleaning the cache leaves them there. A file that was changed is read again after an hour at most, when its folder is opened.
 
 #### Select several
 
@@ -574,6 +584,7 @@ The admin page is the easiest way to change settings. They are stored in `/confi
 | `wallVideos` | `false` | Mixes the videos into the picture wall |
 | `wallMotion` | `false` | Ken Burns: the picture wall moves slowly by itself |
 | `favoritesFlat` | `false` | With a filter, the photo and video folders list [what is marked in all folders](#favorites) |
+| `folderOrder` | `name` | `name`, `newest` or `oldest`: the [order of photos and videos](#order-by-date) in folders, for all screens |
 | `favoriteTypes` | `["favorite", "jewelry", "landscape", "transportation"]` | The one to seven [types of favorites](#favorites) in use, also `architecture`, `animals`, `events`, `food`, `macro`, `party`, `portraits`, `travel` and `shoes` (Fashion) |
 | `favoriteOrder` | `[]` | The order of the types, or the one above if empty. Types that are missing come last |
 | `favoriteFilter` | `[]` | The types that a screen [shows only](#filter-by-type), or everything if empty |

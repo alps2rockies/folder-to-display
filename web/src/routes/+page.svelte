@@ -40,6 +40,7 @@
 		'hasVideos',
 		'defaultVideoSource',
 		'favoritesFlat',
+		'folderOrder',
 		'favoritesVersion',
 		'favoriteTypes',
 		'noFavorites',
