@@ -319,6 +319,7 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 | Next or previous photo of the folder, or of the favorites | Arrows at the sides, arrow keys, scroll wheel, Space for next | Swipe. Drag and keep your finger down to pass several |
 | Zoom, up to 8 times | Ctrl and scroll wheel, and without Ctrl once zoomed in, then drag | Pinch, or double tap a spot, then drag |
 | See all photos of the folder | Symbol with the small squares at the top | The same |
+| Back to all photos of the folder, for a photo that was chosen there | Click the photo | Tap the photo |
 | Close | X, click, right click, Escape, or four clicks of the wheel out with Ctrl | Tap beside the photo, or tap it for the buttons and press X. Tap with two fingers, or pinch together at normal size |
 | Mark as a [favorite](#favorites) | Symbol at the top, or F, J, P, S. Or hold the right button anywhere, move to a type and let go | Symbol at the top. Or hold a finger still on the photo for half a second, then move to a type and let go, or lift it and tap one |
 | Show the photo's folder and the one above it | "i" at the top, or I. They also show while you hold the right button | "i" at the bottom right |
@@ -335,7 +336,9 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 - **The whole folder:** the symbol with the small squares shrinks the photo into its place among all photos that the arrows go through, by file name. Click or tap one to open it. The scroll
   wheel zooms at the mouse, and on a touch screen you pinch. The slider at the bottom right does it too. Drag to move, or use the arrow keys or two fingers on a touchpad. The photo you came from has a frame,
   and the same symbol, X, Escape or Back returns to it. A right click closes both. Large folders open with pictures of 60 pixels, and can be zoomed out to 10. Like the photo, it closes after 30 seconds without input.
-- On a touch screen, a tap on the photo shows or hides the buttons, and never closes it.
+- **Back to the whole folder:** a click or tap on a photo that you chose there goes back to it, at the same size and place. That also works after you went on to other photos. X, Escape and Back close the photo instead,
+  and so does a click or tap beside it.
+- On a touch screen, a tap on any other photo shows or hides the buttons, and never closes it. While zoomed in, that goes for all photos.
 - The names have no background. They are white over a dark spot of the picture and nearly black over a bright one, and follow a video or Ken Burns. The name of a video does the same.
 - While zoomed in, the first two-finger tap goes back to normal size. Zooming loads your original file, so it can take a moment to get sharp.
 - The slideshow waits meanwhile. Without input, the photo closes after 30 seconds, but not while it plays.
