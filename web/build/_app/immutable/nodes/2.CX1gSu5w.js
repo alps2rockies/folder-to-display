@@ -1,0 +1,1 @@
+import{o}from"../chunks/BH4by40R.js";import{_ as l}from"../chunks/BH4by40R.js";const r=({url:e})=>o(e),n=Object.freeze(Object.defineProperty({__proto__:null,load:r},Symbol.toStringTag,{value:"Module"}));export{l as component,n as universal};
