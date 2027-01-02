@@ -292,7 +292,7 @@ The magnifying glass at the top left sets what this screen shows. A dot on it me
   - With the shield on, it only looks in the default photo source and the default video source. Each heading shows up to 5,000, and a message says how many there are.
   - The arrows of an open photo go through the photos that were found, and those of a video through the videos. You can mark both together, but not delete them together.
 - **The button left of the search box** is [the shield](#the-shield), which only shows the default source. It is red while it is off.
-- **Show only** has a switch for each category of [favorites](#favorites) that something in the sources of this screen has, in the slideshow, on the Picture Wall and in the photo and video folders. **Everything marked** turns on all categories at once. See [Filter by category](#filter-by-category).
+- **Show only** has a switch for each category of [favorites](#favorites) that something in the sources of this screen has, in the slideshow, on the Picture Wall and in the photo and video folders. **Everything Marked** (**Everything Marked in Folder** in the photo and video folders) turns on all categories at once. See [Filter by category](#filter-by-category).
 - **Include videos** mixes the videos into the [Picture Wall](#picture-wall). The switch is there on the wall, if there are [video folders](#photo-and-video-folders) to show.
 - **Sources** opens a list with a switch for each photo and video source that is on at the [admin page](#admin-page). Unlike the rest of this menu, these are for all screens, without the admin password.
   - A source that is off leaves the slideshow, the Picture Wall, the folders, the search and "Show only": at once on this screen, and within about a minute on others. An open photo or video of it closes.
@@ -465,7 +465,7 @@ There you also choose which categories are in use, their order, and up to four *
   also in folders inside and for what you add later. The photos keep marks of their own, and their symbols don't change. Letting go early or moving your finger does nothing.
 - **Several:** [select them](#select-several), then press the symbol at the top right and choose a category or None.
 - **A whole source** can't be marked. Marks that an older version gave to one don't count anymore, but stay in `favorites.json`.
-- **To see them,** turn on **Everything marked** or single categories in the [filter menu](#filter-menu). In the photo and video folders, folders and photos then have sections of their own, and **From all Sources** shows there too:
+- **To see them,** turn on **Everything Marked in Folder** or single categories in the [filter menu](#filter-menu). In the photo and video folders, folders and photos then have sections of their own, and **... in All Folders** shows there too (**Marked in All Folders** with a single category in use):
   - Off: the folders and photos on the open page that are marked themselves, also inside of a marked folder. If nothing is, a button shows what is marked in all folders, or the whole folder until you leave it.
   - On: everything that is marked in all folders, in one list with up to 50,000 photos. What is inside of a marked folder isn't listed by itself, because that folder is. Each screen remembers this switch.
 

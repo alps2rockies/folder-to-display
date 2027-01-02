@@ -73,7 +73,10 @@
 	let there: { place: string; types: string[] } | undefined = $state.raw();
 	const typesThere = $derived(there?.place === place ? there.types : undefined);
 	// Those that nothing here has filter nothing
-	const names = $derived(everything && typesThere?.length !== 0 ? 'Everything marked' : types.filter(({ id }) => filter.includes(id) && (typesThere?.includes(id) ?? true)).map(({ name }) => name).join(', '));
+	// Outside of the photo and video folders, it is always in all folders
+	const inFolders = $derived($galleryOpen && !$viewedPhoto && !$viewedVideo);
+	const everythingName = $derived(inFolders ? 'Everything Marked in Folder' : 'Everything Marked');
+	const names = $derived(everything && typesThere?.length !== 0 ? (inFolders && $configStore.favoritesFlat ? 'Everything Marked in All Folders' : everythingName) : types.filter(({ id }) => filter.includes(id) && (typesThere?.includes(id) ?? true)).map(({ name }) => name).join(', '));
 	const listedTypes = $derived(types.filter(({ id }) => typesThere?.includes(id)));
 	const symbolVisible = $derived(symbol ?? ($menuButtonShown && ($galleryOpen || !mouseAway)));
 	let filterProblem = $state('');
@@ -861,11 +864,11 @@
 						onclick={toggleEverything}
 					>
 						<Icon path={mdiHeartMultiple} size="1.6rem" class="flex-none" ariaHidden />
-						<span class="flex-auto">Everything marked</span>
+						<span class="flex-auto">{everythingName}</span>
 						<span class="track"></span>
 					</button>
 				{/if}
-				{#if $galleryOpen && names && !$viewedPhoto && !$viewedVideo}
+				{#if inFolders && names}
 					<button
 						type="button"
 						id="everywhere"
@@ -875,7 +878,7 @@
 						onmousedown={keepFocus}
 						onclick={toggleEverywhere}
 					>
-						<span class="flex-auto">From all Sources</span>
+						<span class="flex-auto">{types.length > 1 ? '... in All Folders' : 'Marked in All Folders'}</span>
 						<span class="track"></span>
 					</button>
 				{/if}
@@ -1040,6 +1043,7 @@
 			--scale: 0.7;
 			top: calc(4rem / var(--scale));
 			left: calc(0.75rem / var(--scale));
+			max-width: calc((100vw - 1.5rem) / var(--scale));
 			max-height: calc((100dvh - 5rem) / var(--scale));
 			zoom: var(--scale);
 		}
