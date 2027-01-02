@@ -7,7 +7,7 @@ export interface ViewedPhoto {
 	ratio: number; // width divided by height
 	from: { left: number; top: number; width: number; height: number }; // where it is on screen
 	crop?: string; // its object-position there, if it isn't the middle that shows
-	video?: boolean; // one of the picture wall, which the player opens
+	video?: boolean; // one of the Picture Wall, which the player opens
 }
 
 // The photo that is open over the slideshow, which waits meanwhile
@@ -19,7 +19,7 @@ export const folderViewOpen = writable(false);
 // The play button on the large photo was pressed, so it goes on to the next one by itself
 export const playingPhotos = writable(false);
 
-// Whether the picture wall is open over the slideshow. The gallery can open over both.
+// Whether the Picture Wall is open over the slideshow. The gallery can open over both.
 export const wallOpen = writable(false);
 
 // The size of its pictures, as in constants/wall. It is saved a moment later. 0 is before it is known.

@@ -6,7 +6,7 @@
 	import CacheMessage from './cache-message.svelte';
 	import SizeBar from '$lib/components/wall-page/size-bar.svelte';
 	import { WallImages, type View } from '$lib/components/wall-page/wall-images';
-	import { FolderGrid, pictureAt } from '$lib/constants/folder';
+	import { FolderGrid, pictureAt, type FolderPlace } from '$lib/constants/folder';
 	import { wallFrame } from '$lib/constants/wall';
 	import { WallMovement } from '$lib/hooks/wallMovement.svelte';
 	import { configStore } from '$lib/stores/config.store';
@@ -19,9 +19,9 @@
 		photo: { id: string; ratio: number };
 		title: string;
 		/** Another photo was chosen. Without `src`, its small copy isn't there yet. */
-		onpick: (photo: Pick<ViewedPhoto, 'id' | 'from'> & Partial<ViewedPhoto>) => void;
-		/** Back to the photo that was open, from this place */
-		onleave: (from: ViewedPhoto['from']) => void;
+		onpick: (photo: Pick<ViewedPhoto, 'id' | 'from'> & Partial<ViewedPhoto>, place: FolderPlace) => void;
+		/** Back to the photo that was open, from there. With a place, it was chosen like another one. */
+		onleave: (from: ViewedPhoto['from'], place?: FolderPlace) => void;
 	}
 	let props: Props = $props();
 	// It still fades out after these are gone
@@ -122,18 +122,19 @@
 		const [column, row] = [Math.floor(view.x + at.x / across), Math.floor(view.y + at.y / down)];
 		if (!grid.has(column, row)) return;
 		const id = grid.cells[grid.index(column, row)];
-		if (id === photo.id) return leave();
+		const place = { x: view.x, y: view.y, size: view.size };
+		if (id === photo.id) return leave(place);
 		const picked = images.pick(column, row);
-		onpick({ id, ...picked, from: pictureAt(view, settingsNow(), column, row, picked?.ratio ?? 1) });
+		onpick({ id, ...picked, from: pictureAt(view, settingsNow(), column, row, picked?.ratio ?? 1) }, place);
 	}
 
 	/** The photo grows from its place, or from the middle if that isn't on the screen */
-	export function leave() {
+	export function leave(place?: FolderPlace) {
 		const from = placeOf(photo.id, photo.ratio);
 		const { left, top, width, height } = from;
 		const isSeen = left + width > 0 && top + height > 0 && left < view.width && top < view.height;
 		const [w, h] = [view.width / 3, view.height / 3];
-		onleave(isSeen ? from : { left: w, top: h, width: w, height: h });
+		onleave(isSeen ? from : { left: w, top: h, width: w, height: h }, place);
 	}
 
 	/** Returns whether the key was used */
@@ -205,7 +206,7 @@
 		aria-label={label}
 		title={isTouchDevice ? undefined : label}
 		onmousedown={keepFocus}
-		onclick={leave}
+		onclick={() => leave()}
 	>
 		<Icon {path} size="1.5rem" ariaHidden />
 	</button>

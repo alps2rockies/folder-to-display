@@ -3,7 +3,7 @@
 import argparse, ctypes, errno, hashlib, hmac, io, itertools, json, math, mimetypes, os, random, re, secrets, shutil, sqlite3, stat, struct, subprocess, sys, threading, time, unicodedata, uuid, zlib
 from collections import Counter, OrderedDict
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection, HTTPException
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
@@ -30,7 +30,7 @@ DEFAULTS = {
     "gridWideCells": True, "accent": "contrast",
     "keepAwake": True, "openIn": "slideshow", "gallerySize": 8, "galleryNames": True, "wallSize": 160, "wallVideos": False, "wallMotion": False, "favoritesFlat": False, "folderOrder": "name",
     "favoriteTypes": ["favorite", "jewelry", "landscape", "transportation"], "favoriteOrder": [], "favoriteFilter": [],
-    "cacheLimit": 0, "maxImageSize": 2560, "rescanSeconds": 300, "photosProcessed": 4,
+    "cacheLimit": 0, "maxImageSize": 2560, "rescanMode": "every", "rescanSeconds": 3600, "rescanAt": "03:00", "photosProcessed": 4,
     "sourcesOff": [], "defaultSource": "", "destructive": False,
     "videoSourcesOff": [], "defaultVideoSource": "",
     "sourcesHidden": [], "videoSourcesHidden": [],  # by the filter menu, which only has those that are on
@@ -1096,7 +1096,7 @@ class Library:
         return not (types and self.expects_favorites(default_only, types))
 
     def playing(self, default_only, types):
-        """The ids of all photos that the slideshow plays, for the picture wall."""
+        """The ids of all photos that the slideshow plays, for the Picture Wall."""
         if not self.refresh_and_check(default_only, types):
             return []
         favorites = self.playable_favorites(default_only, types) if types else None
@@ -1142,7 +1142,7 @@ class Videos(Library):
             self.scan_soon()
 
     def on_wall(self, default_only):
-        """The ids of all videos for the picture wall"""
+        """The ids of all videos for the Picture Wall"""
         self.refresh()
         with self.lock:
             return list(self.default_ids if default_only else self.ids)
@@ -1888,7 +1888,7 @@ class Cache:
         self.folder, self.limit = folder, limit
         self.items, self.size = OrderedDict(), 0  # name: (bytes, time of last use on disk)
         self.resizing = 0  # copies being made now, for the message on the screens
-        self.tiles = 0  # bytes that the tiny copies for the picture wall take of the limit
+        self.tiles = 0  # bytes that the tiny copies for the Picture Wall take of the limit
         self.lock = threading.Lock()
         folder.mkdir(parents=True, exist_ok=True)
         for file in folder.glob("*.tmp"):  # left by an interrupted write
@@ -2063,7 +2063,7 @@ def make_copies(path, sizes, cache, slots):
 
 
 class Tiles:
-    """Tiny copies of photos for the picture wall, which shows thousands at once. They are all in one file, and a
+    """Tiny copies of photos for the Picture Wall, which shows thousands at once. They are all in one file, and a
     screen gets many of them as one image. Those made longest ago are deleted first."""
     SIZE, SMALLEST = 128, 16  # longest edge of the copies that are kept. The others are made from the larger one.
     SIZES = (SMALLEST, 32, 64, SIZE)
@@ -2208,7 +2208,7 @@ class Tiles:
                         self.make(path)
             except Exception as error:
                 failed = True
-                print(f"Skipping {path} on the picture wall: {error}")
+                print(f"Skipping {path} on the Picture Wall: {error}")
             with self.changed:
                 self.making.discard(key)
                 if failed:
@@ -2504,20 +2504,21 @@ NUMBERS = {"gridSpeed": (1, 500), "photoTime": (1, 3600), "fadeTime": (0, 5), "p
            "interval": (1, 3600), "transitionDuration": (0, 5), "gridInterval": (0.1, 5), "gridChangeCount": (1, 30),
            "gridColumns": (1, 20), "gridRows": (1, 20), "gridSize": (1, 22), "gallerySize": (2, 24), "wallSize": (10, 1500),
            "borderSize": (0, 40), "accentColor": (0, 35), "cacheLimit": (0, 1000),
-           "maxImageSize": (256, 7680), "rescanSeconds": (10, 86400), "photosProcessed": (4, 10)}
+           "maxImageSize": (256, 7680), "rescanSeconds": (10, 604800), "photosProcessed": (4, 10)}
 INTEGERS = ("gallerySize", "wallSize", "gridSpeed", "photosAtOnce", "gridColumns", "gridRows", "gridSize", "gridChangeCount", "borderSize", "accentColor", "maxImageSize",
             "rescanSeconds", "photosProcessed")
 TENTHS = ("photoTime", "fadeTime", "transitionDuration", "gridInterval", "cacheLimit")
 AUTOMATIC = {"fadeTime": 1, "photosAtOnce": 1}  # one beta stored None, which now means these
-SERVER_ONLY = ("cacheLimit", "maxImageSize", "rescanSeconds", "photosProcessed", "sourcesOff", "defaultSource", "videoSourcesOff", "defaultVideoSource", "sourcesHidden", "videoSourcesHidden", "destructive", "favoriteOrder")  # about the server, so not part of what a screen gets or stores
+SERVER_ONLY = ("cacheLimit", "maxImageSize", "rescanMode", "rescanSeconds", "rescanAt", "photosProcessed", "sourcesOff", "defaultSource", "videoSourcesOff", "defaultVideoSource", "sourcesHidden", "videoSourcesHidden", "destructive", "favoriteOrder")  # about the server, so not part of what a screen gets or stores
 FRAME_SHAPES = {"9:16": 9 / 16, "2:3": 2 / 3, "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1,
                 "5:4": 5 / 4, "4:3": 4 / 3, "3:2": 3 / 2, "16:9": 16 / 9}
 CHOICES = {"gridShape": tuple(FRAME_SHAPES), "layout": ("single", "splitview", "tripleview", "quadview", "grid"), "style": ("none", "solid", "transition", "blur"),
            "transition": ("fade", "crossfade", "slide", "flip", "scale", "random"),
            "accent": ("blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "lightgrey", "darkgrey", "contrast"),
-           "theme": ("night", "day", "auto"), "openIn": ("slideshow", "gallery", "wall"), "folderOrder": ("name", "newest", "oldest"),
+           "theme": ("night", "day", "auto"), "rescanMode": ("every", "daily"), "openIn": ("slideshow", "gallery", "videos", "wall"), "folderOrder": ("name", "newest", "oldest"),
            "background": ("blur", "black", "offblack", "darkgrey", "grey", "lightgrey", "white")}
 PATTERNS = {
+    "rescanAt": r"([01][0-9]|2[0-3]):[0-5][0-9]",  # in the time zone of the server
     "language": r"[a-z]{2}([A-Z]{2})?",
     "baseFontSize": r"\d{1,3}(px|%|em|rem)",
 }
@@ -2594,6 +2595,31 @@ def validate(changes):
             raise ValueError(f"Invalid value for {key}")
         clean[key] = value
     return clean
+
+
+def rescan_interval(settings):
+    """The seconds after which a screen that asks for photos starts a scan. With a daily time, only that time does."""
+    return settings["rescanSeconds"] if settings["rescanMode"] == "every" else math.inf
+
+
+def next_daily(at, after):
+    """The first time the clock shows `at`, such as "03:00", after that moment."""
+    hour, minute = map(int, at.split(":"))
+    due = after.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    return due if due > after else due + timedelta(days=1)
+
+
+def scan_daily(settings, libraries):
+    """Scans at the chosen time of day, also if no screen is open. Looks at the clock often, because it can be
+    changed, and so can the settings."""
+    before = datetime.now()
+    while True:
+        time.sleep(10)
+        now = datetime.now()
+        if settings["rescanMode"] == "daily" and next_daily(settings["rescanAt"], before) <= now:
+            for library in libraries:
+                library.scan_soon()
+        before = now
 
 
 OLD_MOTION = {"imageZoom": True, "imagePan": False}  # what they were at first
@@ -2903,7 +2929,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
 
         def status(self):
             self.json({"settings": {k: settings[k] for k in DEFAULTS}, "photos": len(library.ids),
-                       "scanned": library.scanned, "sources": library.listing(),
+                       "scanned": library.scanned, "clock": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"), "sources": library.listing(),
                        "problem": library.problem(), "looking": library.looking(),
                        "videoSources": videos.listing(), "videosLooking": videos.looking(), "deleteProblem": trash.problem(), "deleted": len(trash.listing()), "devices": devices.listing(), "cache": cache.usage()})
 
@@ -2945,7 +2971,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             return page[len(SEARCH):].strip()[:LONGEST_SEARCH] if page.startswith(SEARCH) else None
 
         def on_wall(self, client):
-            """The photos and videos of the picture wall. The filter goes for both, unless it matches nothing at all."""
+            """The photos and videos of the Picture Wall. The filter goes for both, unless it matches nothing at all."""
             shielded, wanted = self.default_only(client), self.wanted(client)
             photos = library.playing(shielded, wanted)
             if not self.config_value(client, "wallVideos"):
@@ -2964,7 +2990,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             return devices.settings(client).get(key, settings[key])
 
         def show_wall(self, client, known):
-            """The ids of all photos for the picture wall, and then of the videos, 16 bytes each. Before them are 4 bytes
+            """The ids of all photos for the Picture Wall, and then of the videos, 16 bytes each. Before them are 4 bytes
             that tell whether they are the same, and the number of videos."""
             photos, clips = self.on_wall(client)
             data = struct.pack("<I", len(clips)) + bytes.fromhex("".join(photos + clips).replace("-", ""))
@@ -3046,7 +3072,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                 library.order = videos.order = settings["folderOrder"]
                 if "cacheLimit" in changes:
                     cache.set_limit(changes["cacheLimit"])
-                library.rescan = videos.rescan = settings["rescanSeconds"]
+                library.rescan = videos.rescan = rescan_interval(settings)
                 if any(k in changes for k in ("sourcesOff", "sourcesHidden", "defaultSource")):
                     library.choose(settings["sourcesOff"], settings["sourcesHidden"], settings["defaultSource"])
                 if any(k in changes for k in ("videoSourcesOff", "videoSourcesHidden", "defaultVideoSource")):
@@ -3532,10 +3558,10 @@ def main():
     arrange_types(settings)
     cache = Cache(args.cache, settings["cacheLimit"])
     trash = Trash(args.deleted, args.config.with_name("deleted.json"))
-    library = Library(folders, args.sources, settings["rescanSeconds"], settings["sourcesOff"],
+    library = Library(folders, args.sources, rescan_interval(settings), settings["sourcesOff"],
                       settings["sourcesHidden"], settings["defaultSource"], trash,
                       Favorites(args.config.with_name("favorites.json")))
-    videos = Videos(args.videos, settings["rescanSeconds"], settings["videoSourcesOff"],
+    videos = Videos(args.videos, rescan_interval(settings), settings["videoSourcesOff"],
                     settings["videoSourcesHidden"], settings["defaultVideoSource"], library,
                     Favorites(args.config.with_name("favorite-videos.json")))
     library.types = videos.types = tuple(settings["favoriteTypes"])
@@ -3559,6 +3585,7 @@ def main():
     library.scan_soon()  # after the pages can be opened, because many photos take a while
     videos.scan_soon()
     threading.Thread(target=log_start, args=([library, videos], server, where), daemon=True).start()
+    threading.Thread(target=scan_daily, args=(settings, [library, videos]), daemon=True).start()
     def clean_up():
         with library.deleting:
             trash.clean_up()

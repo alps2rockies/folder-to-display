@@ -149,8 +149,13 @@
       <p class="hint">Moves photos and videos to the hidden folder .alpvio-trash in their source. It is never emptied by the app.</p>
       <p class="hint" id="delete-problem" role="status" hidden></p>
       <p id="deleted-row"><button type="button" id="show-deleted"></button> <button type="button" id="clear-deleted">Clear list</button></p>
-      <label class="field"><span>Check for new photos every</span>
+      <label class="field"><span>Check for new photos</span>
+        <select id="rescan-mode"><option value="every">Every…</option><option value="daily">Daily at…</option></select></label>
+      <label class="field"><span>Every</span>
         <input type="range" id="rescan-seconds"></label>
+      <label class="field"><span>Daily at</span>
+        <input type="time" id="rescan-at" required></label>
+      <p class="hint" id="next-check"></p>
       <div class="with-text">
         <button type="button" data-action="rescan">Rescan photos now</button>
         <span id="info"></span>
@@ -307,7 +312,7 @@ const GROUPS = {
       25, 30, 40, 50, 60, 90, 120, 180, 300, 600, 900, 1800, 3600], show: duration }],
     ["fadeTime", "Animation length", "range", { max: 5, step: 0.1, show: fadeText }],
   ],
-  "Picture wall": [
+  "Picture Wall": [
     ["wallSize", "Picture size", "range", { choices: [10, 12, 14, 17, 20, 24, 28, 34, 40, 48, 56, 68, 80, 95, 110, 135, 160,
       190, 225, 270, 320, 380, 450, 535, 640, 760, 900, 1075, 1280, 1500], show: (size) => `${size} px` }],
     ["wallVideos", "Include videos", "checkbox"],
@@ -332,7 +337,7 @@ const GROUPS = {
     ["folderOrder", "Order of photos and videos (for all screens)", [["name", "File name"], ["newest", "Date, newest first"], ["oldest", "Date, oldest first"]]],
   ],
   "When the app opens": [
-    ["openIn", "Open the app in", [["slideshow", "Slideshow"], ["gallery", "Photo Folders"], ["wall", "Picture wall"]]],
+    ["openIn", "Open the app in", [["slideshow", "Slideshow"], ["gallery", "Photo Folders"], ["videos", "Video Folders"], ["wall", "Picture Wall"]]],
   ],
   "Phones and tablets": [
     ["keepAwake", "Keep screen on (HTTPS)", "checkbox"],
@@ -588,8 +593,16 @@ labels.photosProcessed = $("photos-processed").parentElement;
 inputs.photosProcessed.before(slider(inputs.photosProcessed, { min: 4, max: 10 }));
 inputs.rescanSeconds = $("rescan-seconds");
 labels.rescanSeconds = $("rescan-seconds").parentElement;
-inputs.rescanSeconds.before(slider(inputs.rescanSeconds, { show: duration, choices: [10, 15, 20, 30, 45, 60, 90, 120,
-  180, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400] }));
+inputs.rescanSeconds.before(slider(inputs.rescanSeconds, {
+  show: (seconds) => (seconds > 86400 ? `${Math.round(seconds / 8640) / 10}\u00a0days`
+    : seconds === 3600 ? "1\u00a0h" : duration(seconds)),
+  choices: [...Array.from({ length: 24 }, (_, i) => (i + 1) * 3600), ...[2, 3, 4, 5, 6, 7].map((days) => days * 86400)],
+}));
+inputs.rescanMode = $("rescan-mode");
+labels.rescanMode = $("rescan-mode").parentElement;
+inputs.rescanAt = $("rescan-at");
+labels.rescanAt = $("rescan-at").parentElement;
+for (const key of ["rescanMode", "rescanSeconds", "rescanAt"]) inputs[key].addEventListener("input", showNextCheck);
 
 // Some settings change how others look
 for (const key of ["gridShape", "gridWideCells"]) {
@@ -628,6 +641,33 @@ function showMoving() {
   movingHint.hidden = !off;
 }
 
+function showNextCheck() {
+  const isDaily = inputs.rescanMode.value === "daily", at = inputs.rescanAt;
+  if (!isDaily && !at.value) at.value = at.shown; // an emptied one can't be saved, and is hidden now
+  labels.rescanSeconds.hidden = isDaily;
+  labels.rescanAt.hidden = !isDaily;
+  if (!data) return;
+  const day = (date, now) => (date.toDateString() === now.toDateString() ? "today" : date.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }));
+  const time = (date) => date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  let text = "";
+  if (isDaily && at.value) {
+    // The server's clock can be in another time zone, and the chosen time is in that one
+    const now = new Date(new Date(data.clock).getTime() + Date.now() - data.received);
+    const next = new Date(now);
+    next.setHours(...at.value.split(":"), 0, 0);
+    if (next <= now) next.setDate(next.getDate() + 1);
+    text = `Next check: ${day(next, now)} at ${time(next)}, by the server's clock. It shows ${time(now)} now.`;
+  } else if (!isDaily && data.scanned) {
+    const next = new Date((data.scanned + read(inputs.rescanSeconds)) * 1000);
+    text = next > new Date() ? `Next check: ${day(next, new Date())} at ${time(next)}, or when a screen is next open after that.`
+      : "Next check: as soon as a screen is open.";
+  }
+  $("next-check").textContent = text;
+}
+setInterval(() => {
+  if (data && !document.hidden && !$("panel").hidden) showNextCheck();
+}, 10000);
+
 function showLayout() {
   showMoving();
   const isGrid = inputs.layout.value === "grid";
@@ -641,7 +681,7 @@ function showLayout() {
   transition.exact = isGrid && chosen === "crossfade" ? chosen : undefined;
   transition.value = transition.exact ? "fade" : chosen;
 }
-const SERVER_ONLY = ["cacheLimit", "maxImageSize", "rescanSeconds", "photosProcessed", "destructive", "favoriteOrder", "favoriteTypes", "folderOrder"]; // shared by all screens
+const SERVER_ONLY = ["cacheLimit", "maxImageSize", "rescanMode", "rescanSeconds", "rescanAt", "photosProcessed", "destructive", "favoriteOrder", "favoriteTypes", "folderOrder"]; // shared by all screens
 
 let data = null; // the server's last answer
 // The photo sources and the video sources. Not saved yet are `edits`, which are name: on or off, and `chosen`,
@@ -688,6 +728,7 @@ async function call(path, body) {
   }
   if (!response.ok) throw new Error(await response.text());
   data = await response.json();
+  data.received = Date.now();
   forgetSources();
   render();
   show(true);
@@ -774,6 +815,7 @@ setInterval(async () => {
 const isOn = (kind) => ({ name, on }) => kind.edits[name] ?? on;
 
 function showSources() {
+  showNextCheck();
   $("info").textContent = `${data.photos.toLocaleString()} photos, ` + (data.looking ? "still looking for more"
     : `last scanned ${new Date(data.scanned * 1000).toLocaleString()}`);
   $("problem").textContent = data.problem;

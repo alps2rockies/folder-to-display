@@ -2,5 +2,5 @@
 	import Page from '../+page.svelte';
 </script>
 
-<!-- It opens the picture wall -->
+<!-- It opens the Picture Wall -->
 <Page />

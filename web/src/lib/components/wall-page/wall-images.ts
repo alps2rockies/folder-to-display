@@ -285,7 +285,7 @@ export class WallImages {
 			this.blocks.set(key, { ...block, picture, look });
 		} catch (err) {
 			if (this.ended) return;
-			console.warn('Picture wall:', err);
+			console.warn('Picture Wall:', err);
 			const again = performance.now() + RETRY_MS;
 			this.blocks.set(key, { ...(block ?? { sheet, ratios: new Float32Array() }), look: this.look, again });
 		}

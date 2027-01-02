@@ -6,6 +6,9 @@ import { LARGEST_IN_SHEET, MAX_SIZE, MIN_SIZE, wallFrame, WHOLE_BLOCK, type Plac
 const OPENING_SIZE = 60; // the smallest pictures that it opens with. In a larger folder, they don't all fit then.
 const MARGIN = { top: 68, bottom: 76, side: 12 }; // in pixels, for the buttons and the slider
 
+/** The size of the pictures, and which place is in the middle */
+export type FolderPlace = Pick<View, 'x' | 'y' | 'size'>;
+
 /** All photos of a folder in rows, in their order. On a screen of this size they all fit at the smallest size. */
 export class FolderGrid implements Places {
 	columns: number;
@@ -62,6 +65,17 @@ export class FolderGrid implements Places {
 	open(view: View, settings: ClientSettingsDto, id: string) {
 		const { column, row } = this.placeOf(id);
 		Object.assign(view, { x: column + 0.5, y: row + 0.5, size: this.limit(OPENING_SIZE) });
+		this.keepIn(view, settings);
+	}
+
+	/** As it was when a photo was chosen in it, with this one on the screen */
+	reopen(view: View, settings: ClientSettingsDto, id: string, { x, y, size }: FolderPlace) {
+		Object.assign(view, { x, y, size: this.limit(size) });
+		this.keepIn(view, settings);
+		const { column, row } = this.placeOf(id);
+		const { left, top, width, height } = pictureAt(view, { ...settings, imageFill: true }, column, row, 1);
+		if (left >= 0 && top >= 0 && left + width <= view.width && top + height <= view.height) return;
+		Object.assign(view, { x: column + 0.5, y: row + 0.5 });
 		this.keepIn(view, settings);
 	}
 
