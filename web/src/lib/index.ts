@@ -118,6 +118,23 @@ export const getTypesThere = async (videos = false): Promise<string[]> => {
 	return (await deviceRequest(undefined, '/api/Types', kindOf(videos))).types;
 };
 
+export interface SourceChoice {
+	name: string;
+	on: boolean;
+}
+
+/** The sources that are on at the admin page, and whether the filter menu leaves them on. None with the shield. */
+export const getSources = (): Promise<{ photos: SourceChoice[]; videos: SourceChoice[] }> =>
+	deviceRequest(undefined, '/api/Sources');
+
+/** Turns a source on or off on all screens. Returns the settings that this screen should now use. */
+export const turnSource = (name: string, on: boolean, videos = false): Promise<ClientSettingsDto> =>
+	deviceRequest(JSON.stringify({ name, on, ...kindOf(videos) }), '/api/Sources');
+
+/** Whether a photo or video is in a source that this screen shows */
+export const isInSources = async (id: string, videos = false): Promise<boolean> =>
+	(await deviceRequest(undefined, '/api/Sources', { file: id, ...kindOf(videos) })).shown;
+
 /** The ids of those of these folders and photos that the gallery still shows with the filter of this screen */
 export const stillShown = async (folders: string[], photos: string[], videos = false): Promise<string[]> => {
 	const left = await deviceRequest(JSON.stringify({ folders, photos, ...kindOf(videos) }), '/api/Playing');

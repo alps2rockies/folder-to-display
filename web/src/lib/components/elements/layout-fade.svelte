@@ -16,9 +16,9 @@
 	let timer: number | undefined;
 	let fading: Animation | undefined;
 
-	// Not if the shield or a filter changes with it, because then the old photos must not stay
+	// Not if the shield, the sources or a filter change with it, because then the old photos must not stay
 	const choiceOf = () =>
-		JSON.stringify([$configStore.defaultOnly, $configStore.defaultSource, $configStore.favoriteFilter]);
+		JSON.stringify([$configStore.defaultOnly, $configStore.defaultSource, $configStore.photoSources, $configStore.favoriteFilter]);
 	let layout = untrack(() => $configStore.layout);
 	let choice = untrack(choiceOf);
 

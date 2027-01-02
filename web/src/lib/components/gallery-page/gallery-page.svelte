@@ -385,6 +385,15 @@
 		});
 	});
 
+	// Other sources. A folder that is still there stays open, and otherwise the one above it opens.
+	const sourcesNow = $derived(`${$configStore.photoSources} ${$configStore.videoSources}`);
+	let sourcesBefore = '';
+	$effect(() => {
+		const changed = sourcesBefore && sourcesBefore !== sourcesNow;
+		sourcesBefore = sourcesNow;
+		if (changed && !$configStore.defaultOnly) untrack(() => show(id, true));
+	});
+
 	/** What is marked in all folders, like with the switch in that menu */
 	async function showEverywhere() {
 		try {
@@ -1327,7 +1336,7 @@
 				<p role="status">{message}</p>
 				{#if offer}
 					<button type="button" id="show-more" class="action mt-4" onmousedown={keepFocus} onclick={offer === 'all' ? showEverywhere : showWhole}>
-						{offer === 'all' ? `All ${word}s` : 'Show whole folder'}
+						{offer === 'all' ? 'From all Sources' : 'Show whole folder'}
 					</button>
 				{/if}
 			</div>

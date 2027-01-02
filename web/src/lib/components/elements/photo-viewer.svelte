@@ -207,7 +207,7 @@
 	}
 
 	// Another filter or order also changes which photos are beside this one
-	const filterNow = $derived(`${$configStore.favoriteFilter} ${$configStore.favoriteTypes} ${$configStore.folderOrder} ${datesAsked}`);
+	const filterNow = $derived(`${$configStore.favoriteFilter} ${$configStore.favoriteTypes} ${$configStore.folderOrder} ${datesAsked} ${$configStore.photoSources}`);
 	let filterBefore = '';
 	$effect(() => {
 		const changed = filterBefore && filterBefore !== filterNow;
@@ -1616,6 +1616,21 @@
 			if (pending) hidden = true;
 			else if (shield && (changed || hidden)) check(photo);
 			else hidden = false;
+		});
+	});
+
+	// What is open closes if its source was turned off, here or on another screen
+	const sourcesNow = $derived([$configStore.photoSources, $configStore.videoSources]);
+	let sourcesBefore: (string | undefined)[] | undefined;
+	$effect(() => {
+		const changed = sourcesBefore && sourcesNow.some((x, i) => x !== sourcesBefore?.[i]);
+		sourcesBefore = sourcesNow;
+		if (!changed || $configStore.defaultOnly) return; // the shield does this by itself
+		untrack(() => {
+			const [photo, video] = [$viewedPhoto, $viewedVideo];
+			$chosenFound = $fileWanted = undefined; // nor does what was open before come back
+			if (photo) api.isInSources(photo.id).then((shown) => !shown && $viewedPhoto?.id === photo.id && close(), console.warn);
+			if (video) api.isInSources(video.id, true).then((shown) => !shown && $viewedVideo?.id === video.id && ($viewedVideo = undefined), console.warn);
 		});
 	});
 

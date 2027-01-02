@@ -804,7 +804,7 @@ function showList(kind) {
     label.append(box, Object.assign(document.createElement("span"), { textContent: source.name }),
       Object.assign(document.createElement("output"),
         { value: source.missing ? (looking ? "" : "not found")
-          : `${source.photos.toLocaleString()} ${word}${source.photos === 1 ? "" : "s"}` }));
+          : `${source.hidden ? "Off in the filter menu, " : ""}${source.photos.toLocaleString()} ${word}${source.photos === 1 ? "" : "s"}` }));
     const choice = document.createElement("label");
     const mark = Object.assign(document.createElement("input"), { type: "checkbox", checked: source.name === chosen });
     mark.setAttribute("aria-label", `Default${isPhotos ? "" : " for videos"}: ${source.name}`);

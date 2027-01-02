@@ -289,6 +289,10 @@ The magnifying glass at the top left sets what this screen shows. A dot on it me
 - **The button left of the search box** is [the shield](#the-shield), which only shows the default source. It is red while it is off.
 - **Show only** has a switch for each type of [favorites](#favorites) that something in the sources of this screen has, in the slideshow, on the picture wall and in the photo and video folders. **Everything marked** turns on all types at once. See [Filter by type](#filter-by-type).
 - **Include videos** mixes the videos into the [picture wall](#picture-wall). The switch is there on the wall, if there are [video folders](#photo-and-video-folders) to show.
+- **Sources** opens a list with a switch for each photo and video source that is on at the [admin page](#admin-page). Unlike the rest of this menu, these are for all screens, without the admin password.
+  - A source that is off leaves the slideshow, the picture wall, the folders, the search and "Show only": at once on this screen, and within about a minute on others. An open photo or video of it closes.
+  - At least one photo source stays on. If the only one left on here is turned off at the admin page or removed from the container, the other photo sources show again.
+  - With the shield on, or with nothing to choose from, the section isn't there. The shield shows the default source even if it is off here.
 - **Deleted media** is there if there is something to [put back](#delete-photos-and-videos).
 
 ### The shield
@@ -451,7 +455,7 @@ Any screen with the access token can mark, and all screens share the marks.
   also in folders inside and for what you add later. The photos keep marks of their own, and their symbols don't change. Letting go early or moving your finger does nothing.
 - **Several:** [select them](#select-several), then press the symbol at the top right and choose a type or None.
 - **A whole source** can't be marked. Marks that an older version gave to one don't count anymore, but stay in `favorites.json`.
-- **To see them,** turn on **Everything marked** or single types in the [filter menu](#filter-menu). In the photo and video folders, folders and photos then have sections of their own, and **All photos** (or **All videos**) shows there too:
+- **To see them,** turn on **Everything marked** or single types in the [filter menu](#filter-menu). In the photo and video folders, folders and photos then have sections of their own, and **From all Sources** shows there too:
   - Off: the folders and photos on the open page that are marked themselves, also inside of a marked folder. If nothing is, a button shows what is marked in all folders, or the whole folder until you leave it.
   - On: everything that is marked in all folders, in one list with up to 50,000 photos. What is inside of a marked folder isn't listed by itself, because that folder is. Each screen remembers this switch.
 
@@ -491,8 +495,8 @@ screens pick up changes within a minute.
 
 These are shared by all screens:
 
-- **Photo sources** and **Video sources:** which folders are shown. New ones start turned on, and at least one photo source has to stay on. A
-  screen can still show photos of a source you turned off until you reload it.
+- **Photo sources** and **Video sources:** which folders are shown. New ones start turned on, and at least one photo source has to stay on.
+  Screens follow within about a minute. Those that are on can also be turned off in the [filter menu](#filter-menu), and then have "Off in the filter menu" beside them here.
 - **Default:** the source that screens show while [the shield](#the-shield) is on.
 - **Destructive mode:** allows [deleting](#delete-photos-and-videos).
 - **Check for new photos every:** 10 seconds to 24 hours. "Rescan photos now" does it at once.
@@ -626,6 +630,7 @@ The admin page is the easiest way to change settings. They are stored in `/confi
 | `defaultSource` | empty | Name of the source that screens show while their shield is on |
 | `videoSourcesOff` | `[]` | Names of the video sources that are turned off |
 | `defaultVideoSource` | empty | Name of the video source that screens show while their shield is on |
+| `sourcesHidden`, `videoSourcesHidden` | `[]` | Names of the sources that are turned off in the [filter menu](#filter-menu) |
 | `destructive` | `false` | Whether photos and videos can be [deleted](#delete-photos-and-videos) in the large view and the gallery |
 | `cacheLimit` | `0` | Maximum cache size in GB, 0 to 1000. `0` means no limit |
 

@@ -69,7 +69,7 @@
 	// Only the types that something here has are listed
 	const videosHere = $derived($galleryOpen && $videosOpen);
 	const bothHere = $derived(forWall && (videosWanted ?? !!$configStore.wallVideos)); // on the picture wall
-	const place = $derived(`${videosHere} ${bothHere} ${shield} ${$configStore.defaultSource} ${$configStore.defaultVideoSource}`);
+	const place = $derived(`${videosHere} ${bothHere} ${shield} ${$configStore.defaultSource} ${$configStore.defaultVideoSource} ${$configStore.photoSources} ${$configStore.videoSources}`);
 	let there: { place: string; types: string[] } | undefined = $state.raw();
 	const typesThere = $derived(there?.place === place ? there.types : undefined);
 	// Those that nothing here has filter nothing
@@ -85,6 +85,70 @@
 	$effect(() => {
 		if (types.length && (open || symbolVisible) && $shieldPending === undefined) updateTypes(place, bothHere ? [false, true] : [videosHere]);
 	});
+
+	// The sources that are on at the admin page. Turning one off here is for all screens.
+	let sources: { photos: api.SourceChoice[]; videos: api.SourceChoice[] } = $state.raw({ photos: [], videos: [] });
+	let sourcesOpen = $state(false);
+	let sourcesProblem = $state('');
+	let sourcesWaiting = 0; // switches that aren't saved yet
+	let sourcesSaving: Promise<unknown> = Promise.resolve(); // one after the other
+	const sourceLists = $derived([
+		// The only one has to stay on
+		{ title: 'Photos', videos: false, items: sources.photos.length > 1 ? sources.photos : [] },
+		{ title: 'Videos', videos: true, items: sources.videos }
+	].filter(({ items }) => !shield && items.length));
+	const sourcesListed = $derived(sourceLists.flatMap(({ items }) => items));
+	const sourcesOff = $derived(sourcesListed.filter(({ on }) => !on).length);
+	// For the symbol, which also tells that sources are off
+	const filterLabel = $derived([names, sourcesOff && `${sourcesOff} source${sourcesOff === 1 ? '' : 's'} off`].filter(Boolean).join(', '));
+
+	$effect(() => {
+		void [$configStore.photoSources, $configStore.videoSources];
+		if ((open || symbolVisible) && !shield && $shieldPending === undefined) untrack(updateSources);
+	});
+
+	async function updateSources() {
+		if (sourcesWaiting) return; // the last of them does this
+		try {
+			const now = await api.getSources();
+			if (!sourcesWaiting) sources = now;
+		} catch (err) {
+			console.warn('Could not find out which sources there are:', err);
+		}
+	}
+
+	function toggleSource({ name, on }: api.SourceChoice, videos: boolean) {
+		onActivity();
+		sourcesProblem = '';
+		const kind = videos ? 'videos' : 'photos';
+		sources = { ...sources, [kind]: sources[kind].map((x) => (x.name === name ? { name, on: !on } : x)) };
+		sourcesWaiting++;
+		sourcesSaving = sourcesSaving.then(async () => {
+			let config: Awaited<ReturnType<typeof api.turnSource>> | undefined;
+			try {
+				config = await api.turnSource(name, !on, videos);
+			} catch (err) {
+				sourcesProblem = `Not saved. ${(err as Error).message}`;
+			}
+			if (--sourcesWaiting) return;
+			// Only after the last one, so that not each of them starts the slideshow over
+			try {
+				configStore.ps(config ?? (await api.saveDeviceSettings({})));
+			} catch (err) {
+				console.warn(err);
+			}
+			updateSources();
+		});
+	}
+
+	async function toggleSources() {
+		onActivity();
+		sourcesOpen = !sourcesOpen;
+		if (!sourcesOpen) return;
+		sourcesProblem = '';
+		await tick();
+		root.querySelector('#sources-list')?.scrollIntoView({ block: 'nearest' });
+	}
 
 	let typesAsked = 0;
 	async function updateTypes(place: string, kinds: boolean[]) {
@@ -470,8 +534,8 @@
 
 	function toggle() {
 		if (open) return close();
-		problem = filterProblem = '';
-		listOpen = false;
+		problem = filterProblem = sourcesProblem = '';
+		listOpen = sourcesOpen = false;
 		items = [];
 		text = api.searchText($searchOpen);
 		// Over a photo or a video, a new search begins
@@ -692,15 +756,15 @@
 			type="button"
 			id="filter-button"
 			class="fixed top-3 left-3 z-1150 grid size-[2.1rem] cursor-pointer place-items-center rounded-lg bg-frame-secondary/50 text-frame-primary before:absolute before:-inset-[0.45rem] hover:bg-frame-secondary/80 pointer-coarse:before:-inset-[0.6rem]"
-			aria-label={open ? 'Close the filter menu' : names ? `Filter: ${names}` : 'Filter menu'}
+			aria-label={open ? 'Close the filter menu' : filterLabel ? `Filter: ${filterLabel}` : 'Filter menu'}
 			aria-expanded={open}
-			title={names ? `Filter: ${names}` : 'Filter menu'}
+			title={filterLabel ? `Filter: ${filterLabel}` : 'Filter menu'}
 			onmousedown={keepFocus}
 			onclick={toggle}
 			out:fade={leave}
 		>
 			<Icon path={open ? mdiClose : mdiMagnify} size="1.4rem" ariaHidden />
-			{#if names && !open}<span class="dot"></span>{/if}
+			{#if filterLabel && !open}<span class="dot"></span>{/if}
 		</button>
 	{/if}
 
@@ -811,7 +875,7 @@
 						onmousedown={keepFocus}
 						onclick={toggleEverywhere}
 					>
-						<span class="flex-auto">All {$videosOpen ? 'videos' : 'photos'}</span>
+						<span class="flex-auto">From all Sources</span>
 						<span class="track"></span>
 					</button>
 				{/if}
@@ -841,6 +905,38 @@
 				{/if}
 			</p>
 			{#if filterProblem}<p role="alert" class="mt-2 text-sm font-semibold">{filterProblem}</p>{/if}
+			</div>
+			{/if}
+			{#if sourceLists.length && !compact && !listed}
+			<div id="sources">
+			<button type="button" class="switch" aria-expanded={sourcesOpen} onmousedown={keepFocus} onclick={toggleSources}>
+				<span class="flex-auto">Sources{sourcesOff ? ` (${sourcesOff} off)` : ''}</span>
+				<Icon path={sourcesOpen ? mdiChevronUp : mdiChevronDown} size="1.6rem" class="flex-none" ariaHidden />
+			</button>
+			{#if sourcesOpen}
+			<div id="sources-list">
+				{#if sourcesProblem}<p role="alert" class="mt-2 text-sm font-semibold">{sourcesProblem}</p>{/if}
+				{#each sourceLists as { title, videos, items } (title)}
+					<h3 class="mt-2 text-sm opacity-75" id="sources-{title}">{title}</h3>
+					<div class="mt-1 flex flex-col gap-2" role="group" aria-labelledby="sources-{title}">
+					{#each items as source (source.name)}
+						<button
+							type="button"
+							class="switch"
+							role="switch"
+							aria-checked={source.on}
+							onmousedown={keepFocus}
+							onclick={() => toggleSource(source, videos)}
+						>
+							<span class="min-w-0 flex-auto wrap-anywhere">{source.name}</span>
+							<span class="track"></span>
+						</button>
+					{/each}
+					</div>
+				{/each}
+				<p class="mt-2 text-sm opacity-75">These switches are for all screens.</p>
+			</div>
+			{/if}
 			</div>
 			{/if}
 			{#if (canPutBack || (listOpen && problem)) && !compact && !listed}
