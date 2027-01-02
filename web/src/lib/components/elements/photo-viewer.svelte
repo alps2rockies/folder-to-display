@@ -21,7 +21,7 @@
 	import { readable } from '$lib/hooks/readable';
 	import { galleryState, onStep } from '$lib/hooks/galleryHistory';
 	import { playPhotos } from '$lib/constants/icons';
-	import { NEXT_TAP_DISTANCE, NEXT_TAP_MS } from '$lib/constants/taps';
+	import { NEXT_TAP_DISTANCE, NEXT_TAP_MS, TWO_FINGERS_MOVE, TWO_FINGERS_MS } from '$lib/constants/taps';
 	import { FolderGrid, pictureAt } from '$lib/constants/folder';
 	import type { View } from '$lib/components/wall-page/wall-images';
 	import { isNear, isNearTop } from '$lib/constants/near';
@@ -30,7 +30,7 @@
 	import { configStore } from '$lib/stores/config.store';
 	import { authSecretStore, clientIdentifierStore, filmStripStore, playDelayStore, playKenBurnsStore, playTransitionStore } from '$lib/stores/persist.store';
 	import { shieldPending } from '$lib/stores/shield.store';
-	import { adminOpen, chosenFound, deleteProblem, deletingMany, fileWanted, folderQuestionOpen, folderViewOpen, galleryAmong, galleryOpen, markChanged, markChoice, menuButtonShown, namesHeld, playingPhotos, removedPhotos, rightHeldAt, searchOpen, stripLift, videoControls, videoPlace, videosLeaving, viewedPhoto, viewedVideo, wallOpen, wallPhotos, wheelTaken, type DeleteEntry, type Found, type HeldOn, type ViewedPhoto } from '$lib/stores/viewer.store';
+	import { adminOpen, chosenFound, deleteProblem, deletingMany, fileWanted, folderQuestionOpen, folderViewOpen, galleryAmong, galleryOpen, markChanged, markChoice, menuButtonShown, namesHeld, playingPhotos, removedPhotos, rightHeldAt, searchOpen, stripLift, thirdTwoFingerTap, videoControls, videoPlace, videosLeaving, viewedPhoto, viewedVideo, wallOpen, wallPhotos, wheelTaken, type DeleteEntry, type Found, type HeldOn, type ViewedPhoto } from '$lib/stores/viewer.store';
 
 	const LONG_PRESS_MS = 500;
 	const TOP_STRIP = 3.5; // in rem, with the buttons of the slideshow and the wall
@@ -55,8 +55,6 @@
 	const DOUBLE_TAP_ZOOM = 2.5;
 	const GLIDE_MS = 220;
 	const SETTLE_SLOW_MS = 1000; // back to the whole photo after playing
-	const TWO_FINGERS_MS = 350; // the longest that a tap with two fingers can be
-	const TWO_FINGERS_MOVE = 15; // in pixels, because fingers are never quite still
 	const PAGE_STEP = 100; // how far a touchpad scrolls for one photo, in pixels
 	const PAGE_MS = 250; // and the shortest time between two of them
 	const MOST_PAGES = 5; // clicks of the wheel that wait for their photo
@@ -1299,7 +1297,7 @@
 		if (!twoFingers || fingers.size) return;
 		const { since, from, zoomed } = twoFingers;
 		twoFingers = undefined;
-		if (from.size !== 2 || event.timeStamp - since > TWO_FINGERS_MS) return;
+		if (from.size !== 2 || event.timeStamp - since > TWO_FINGERS_MS || $thirdTwoFingerTap) return;
 		if (zoomed) glideTo(1, { x: event.clientX, y: event.clientY });
 		else close();
 	}
@@ -1310,7 +1308,8 @@
 		if (event.isPrimary) {
 			fingers.clear(); // no other one is down, even if its end was missed
 			closable = true;
-			gestured = handled = false;
+			gestured = extraTap;
+			handled = false;
 			swipe = undefined;
 			controlsAtPress = controls && !pointer; // those for the mouse only show close to it
 			onControl = event.pointerType === 'touch' && !!(event.target as Element).closest('[data-control]');
@@ -1656,10 +1655,7 @@
 
 	let inputAt = '';
 	function onMove(event: PointerEvent) {
-		if (movedFarFrom(event)) {
-			stopPress();
-			if (event.buttons) forgetTap();
-		}
+		if (movedFarFrom(event)) stopPress();
 		// Chrome also reports movement when only the photo under the pointer changes
 		const at = `${event.screenX},${event.screenY}`;
 		if (at !== inputAt) onInput();
@@ -1671,51 +1667,42 @@
 		if (!press.opens || $viewedPhoto || movedFarFrom(event)) return;
 		press.opens = false;
 		if ((event.target as Element).closest('button, a, input, [data-quick-settings], [data-bar]')) return;
-		const waits = press.type === 'touch' && !$galleryOpen;
-		if (waits && (tapped || !tapOpens(event))) return;
+		if (press.type === 'touch' && !$galleryOpen && !tapOpens(event)) return;
 		const photo = photoAt(event.clientX, event.clientY);
 		if (!photo) return;
-		if (!waits) return open(photo);
-		tapped = { photo, x: press.x, y: press.y, taps: 1, timer: 0 };
-		openTapped();
+		if (press.type === 'touch') openedBy = { x: press.x, y: press.y, time: event.timeStamp };
+		open(photo);
 	}
 
-	// In the grid and on the wall, a tap waits for the next one, because three turn on the shield
-	let tapped: { photo: ViewedPhoto; x: number; y: number; taps: number; timer: number } | undefined;
+	// Quick taps after the one that opened a photo or video are not for it. The third one is for the shield.
+	let openedBy: (Point & { time: number }) | undefined; // that tap, or the last one after it
+	let extraTap = false; // the last press is one of them
+
+	function onNextTap(event: PointerEvent) {
+		extraTap =
+			!!openedBy &&
+			event.pointerType === 'touch' &&
+			event.isPrimary &&
+			event.timeStamp - openedBy.time < NEXT_TAP_MS &&
+			Math.hypot(event.clientX - openedBy.x, event.clientY - openedBy.y) < NEXT_TAP_DISTANCE;
+		openedBy = undefined;
+	}
+
+	function onTapEnd(event: PointerEvent) {
+		if (extraTap) openedBy = { x: press.x, y: press.y, time: event.timeStamp };
+	}
+
+	function onAnyClick(event: MouseEvent) {
+		if (!extraTap || !event.detail) return; // or it is a key
+		event.preventDefault();
+		event.stopPropagation();
+	}
 
 	function tapOpens(event: MouseEvent) {
 		if (!$wallOpen && $configStore.layout !== 'grid') return false;
 		if (event.timeStamp - press.since >= LONG_PRESS_MS) return false;
 		// At the top, the first tap only shows the buttons there
 		return press.buttons || event.clientY > TOP_STRIP * rem;
-	}
-
-	function onTapEnd(event: PointerEvent) {
-		if (event.timeStamp - press.since < LONG_PRESS_MS) openTapped();
-		else forgetTap(); // it was held
-	}
-
-	function openTapped() {
-		if (!tapped) return;
-		window.clearTimeout(tapped.timer);
-		tapped.timer = window.setTimeout(() => {
-			const photo = tapped?.photo;
-			tapped = undefined;
-			if (photo && !$viewedPhoto && !$viewedVideo && !$galleryOpen && !$adminOpen && $shieldPending === undefined) open(photo);
-		}, NEXT_TAP_MS);
-	}
-
-	function forgetTap() {
-		window.clearTimeout(tapped?.timer);
-		tapped = undefined;
-	}
-
-	/** The second tap of a double tap does nothing more, and the third one is for the shield */
-	function onNextTap(event: PointerEvent) {
-		if (!tapped) return;
-		window.clearTimeout(tapped.timer);
-		const near = Math.hypot(event.clientX - tapped.x, event.clientY - tapped.y) < NEXT_TAP_DISTANCE;
-		if (++tapped.taps > 2 || !near || !event.isPrimary || inMenu(event)) forgetTap();
 	}
 
 	// A photo in the gallery that was chosen with the keyboard
@@ -1782,7 +1769,7 @@
 			['pointerup', stopPress],
 			['pointerup', onTapEnd],
 			['pointercancel', stopPress],
-			['pointercancel', forgetTap],
+			['click', onAnyClick],
 			['keydown', onKey]
 		] as [string, (event: Event) => void][];
 		const inputs = ['pointerdown', 'pointerup', 'keydown', 'wheel', 'scroll'];
@@ -1800,7 +1787,6 @@
 			stopSteps();
 			for (const [name, listener] of listeners) window.removeEventListener(name, listener, true);
 			stopPress();
-			forgetTap();
 			window.clearTimeout(messageTimer);
 			for (const timer of [holdTimer, fingerTimer, controlsTimer, flashTimer, glideTimer]) window.clearTimeout(timer);
 			close();

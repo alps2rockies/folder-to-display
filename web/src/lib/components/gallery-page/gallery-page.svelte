@@ -33,7 +33,7 @@
 	import { holdButton } from '$lib/hooks/holdButton';
 	import { configStore } from '$lib/stores/config.store';
 	import { saveSizes, setSize, sizeOf } from '$lib/stores/folderSizes';
-	import { adminOpen, adminReturns, chosenFound, deletingMany, folderLineShown, folderQuestionOpen, folderWanted, galleryAmong, galleryAtTop, galleryBars, galleryOpen, markChanged, markChoice, holdingShield, photoDeleted, playingPhotos, removedPhotos, searchOpen, searchWanted, undoLineShown, videoPlaying, videosLeaving, videosOpen, viewedPhoto, viewedVideo, wheelTaken } from '$lib/stores/viewer.store';
+	import { adminOpen, adminReturns, chosenFound, deletingMany, folderLineShown, folderQuestionOpen, folderWanted, galleryAmong, galleryAtTop, galleryBars, galleryOpen, markChanged, markChoice, holdingShield, photoDeleted, playingPhotos, removedPhotos, searchOpen, searchWanted, undoLineShown, videoPlaying, videosLeaving, videosOpen, viewedPhoto, viewedVideo, wheelTaken, thirdTwoFingerTap } from '$lib/stores/viewer.store';
 	import { Thumbnails } from './thumbnails';
 
 	const IDLE_MS = 10 * 60000; // without any input, the slideshow goes on
@@ -938,7 +938,7 @@
 		if (event.touches.length) return;
 		const { since, from } = tap;
 		tap = undefined;
-		if (from.size === 2 && event.timeStamp - since < TAP_MS && canSwipe()) goUp();
+		if (from.size === 2 && event.timeStamp - since < TAP_MS && !$thirdTwoFingerTap && canSwipe()) goUp();
 	}
 
 	// A finger that swipes to a side goes up a folder too, when it is lifted far enough from where it began
