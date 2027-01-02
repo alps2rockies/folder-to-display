@@ -1,0 +1,1 @@
+import{o}from"../chunks/DKMdbtBd.js";import{_ as l}from"../chunks/DKMdbtBd.js";const r=({url:e})=>o(e),n=Object.freeze(Object.defineProperty({__proto__:null,load:r},Symbol.toStringTag,{value:"Module"}));export{l as component,n as universal};
