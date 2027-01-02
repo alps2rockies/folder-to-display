@@ -24,22 +24,27 @@
   .swatches button[aria-pressed=true] { outline: 3px solid var(--accent); outline-offset: 1px; }
   .field:has(> .types) { flex-wrap: wrap; gap: .3rem; }
   .field:has(> .types) > span:first-child { width: 100%; }
-  .types { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0 1rem; width: 100%; font-weight: 400; }
-  .types label { justify-content: flex-start; gap: .75rem; min-height: 1.75rem; margin: .2rem 0; }
+  .types { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0 .5rem; width: 100%; font-weight: 400; }
+  .types label { justify-content: flex-start; gap: .5rem; min-height: 1.75rem; margin: .2rem 0; }
   .field[hidden] { display: none; }
   .types.ordered { display: block; }
   /* Types in use are numbered, in two columns where they fit. The others are below, without arrows. */
-  .in-use { columns: 2 17rem; column-gap: 2rem; counter-reset: place; }
+  .in-use { columns: 2 17rem; column-gap: 1.25rem; counter-reset: place; }
   .in-use .type { break-inside: avoid; padding: .1rem 0; }
   .in-use .type label { margin: 0; }
   .in-use .type label::after { counter-increment: place; content: counter(place); order: -1; opacity: .6; min-width: .7rem; }
-  .unused { margin-top: .5rem; }
+  .types.unused { margin-top: .5rem; grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr)); gap: 0 1.25rem; }
   .unused .type button { display: none; }
   .unused:empty { display: none; }
   .type { display: flex; align-items: center; gap: .4rem; }
-  .type label { flex: 1; }
+  .type label { flex: 1; gap: .5rem; min-width: 0; }
   .type button { width: 2.25rem; height: 1.9rem; padding: 0; touch-action: manipulation; }
-  .types label[hidden] { display: none; }
+  .types label[hidden], .type[hidden] { display: none; }
+  .type .edit { width: auto; padding: 0 .5rem; }
+  #category-marks[hidden] { display: none; }
+  .unused .type .edit { display: block; }
+  .symbol, .symbol svg { display: block; flex: none; width: 1.4rem; height: 1.4rem; }
+  .types label > span:last-child { min-width: 0; overflow-wrap: anywhere; }
   .types label:has(:disabled) { opacity: .6; }
   .own { font-weight: 600; }
   .own > span:first-child::after { content: "own"; font-size: .7rem; font-weight: 400; padding: .1rem .4rem; border: 1px solid; border-radius: 1rem; margin-left: .5rem; }
@@ -104,6 +109,21 @@
   #deleted li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   #deleted img { flex: none; width: 4rem; height: 4rem; object-fit: cover; border-radius: 6px; background: #8883; }
   #deleted small { display: block; opacity: .75; }
+  #category { width: 30rem; max-width: calc(100vw - 2rem); max-height: 92dvh; box-sizing: border-box; border: 1px solid #8886; border-radius: 12px; padding: 1rem; }
+  #category::backdrop { background: #000a; }
+  #category h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+  #category label { display: block; }
+  #category label input { display: block; width: 100%; margin-top: .3rem; }
+  #icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr)); align-content: start; gap: .35rem; height: 13.5rem; max-height: 32dvh; overflow-y: auto; padding: 4px; margin: 0 -4px; }
+  #icons button { height: 3rem; padding: .5rem; border: 0; border-radius: .5rem; background: #8882; color: inherit; cursor: pointer; }
+  #icons svg { display: block; width: 2rem; height: 2rem; margin: auto; }
+  #icons button[aria-pressed=true] { outline: 3px solid var(--accent); }
+  #icons-hint { margin: .3rem 0 .8rem; min-height: 1.2em; }
+  #colors { margin: .4rem 0 .8rem; }
+  #colors input { width: 2.6rem; height: 1.8rem; padding: 0; }
+  #category-look { display: flex; align-items: center; gap: .6rem; margin: .8rem 0; font-weight: 600; }
+  #category-look svg { width: 2.2rem; height: 2.2rem; }
+  #category-message { min-height: 1.2em; margin: .6rem 0; }
   #message { margin: 0; }
   /* Always in view, because it can be about something further up */
   #message:not(:empty) { position: sticky; bottom: 0; padding: .6rem 0; background: Canvas; }
@@ -192,6 +212,25 @@
   <ul id="deleted-photos"></ul>
   <p id="deleted-empty">Nothing to put back.</p>
   <p class="hint">Shows the last 50. Older ones are still in the folder .alpvio-trash of their source.</p>
+</dialog>
+<dialog id="category" aria-labelledby="category-title">
+  <form id="category-form" novalidate>
+    <h2 id="category-title">Edit category</h2>
+    <label>Name <input id="category-name" maxlength="24" autocomplete="off"></label>
+    <label>Icon <input type="search" id="icon-search" placeholder="Search, such as dog, snow or boat" autocomplete="off"></label>
+    <div id="icons" role="group" aria-label="Icons"></div>
+    <p class="hint" id="icons-hint" role="status"></p>
+    <span id="colors-title">Color</span>
+    <div id="colors" class="swatches" role="group" aria-labelledby="colors-title"></div>
+    <div id="category-look"></div>
+    <div class="with-text" id="category-marks"><span class="hint"></span> <button type="button" id="clear-marks"></button></div>
+    <p id="category-message" role="alert"></p>
+    <div class="buttons">
+      <button>Save</button>
+      <button type="button" id="category-cancel">Cancel</button>
+      <button type="button" id="category-standard">Original look</button>
+    </div>
+  </form>
 </dialog>
 <script>
 const SHAPES = { "9:16": 9 / 16, "2:3": 2 / 3, "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1, "5:4": 5 / 4, "4:3": 4 / 3,
@@ -288,13 +327,12 @@ const ACCENTS = {
 // Every number up to 20, then larger steps: the same as in web/src/lib/constants/timing.ts
 const SPEEDS = [];
 for (let x = 1; x <= 500; x += x < 20 ? 1 : x < 40 ? 2 : x < 100 ? 5 : x < 200 ? 10 : 20) SPEEDS.push(x);
-// The same as in server.py and web/src/lib/constants/favorites.ts
-const FAVORITE_TYPES = {
-  favorite: "Favorite", architecture: "Architecture", animals: "Animals", events: "Events", food: "Food & Drink", jewelry: "Jewelry",
-  landscape: "Landscape", macro: "Macro", party: "Party", portraits: "Portraits", travel: "Travel", transportation: "Transportation",
-  shoes: "Fashion",
-};
-const MOST_TYPES = 7;
+// The ids of the types of favorites that there ever were, as in server.py. The server says which of them
+// there are and how they look, in data.categories.
+const FAVORITE_TYPES = ["favorite", "architecture", "animals", "events", "food", "jewelry", "landscape", "macro", "party", "portraits",
+  "travel", "transportation", "shoes"];
+const MOST_TOP = 4;
+const categoryOf = (id) => data?.categories.find((x) => x.id === id);
 const GROUPS = {
   Layout: [
     ["layout", "Layout", [["single", "Single"], ["splitview", "Split view"],
@@ -329,8 +367,9 @@ const GROUPS = {
     ["kenBurns", "Ken Burns (moves slowly)", "checkbox"],
   ],
   Favorites: [
-    ["favoriteOrder", "Order of the types", "order"], // changed with the arrows in the list below
-    ["favoriteTypes", "Types in use, in order (up to 7, for all screens)", "types"],
+    ["favoriteOrder", "Order of the categories", "order"], // changed with the arrows in the list below
+    ["favoriteTypes", "Categories in use, in order (for all screens)", "types"],
+    ["favoriteTop", "Top categories for clicking (up to 4, for all screens)", "types"],
     ["favoriteFilter", "Show only (nothing ticked shows everything)", "types"],
   ],
   Folders: [
@@ -432,6 +471,16 @@ function withButtons(input, text) {
   return row;
 }
 
+function iconOf(path, color = "currentColor") {
+  const [svg, line] = ["svg", "path"].map((x) => document.createElementNS("http://www.w3.org/2000/svg", x));
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  line.setAttribute("d", path);
+  line.setAttribute("fill", color);
+  svg.append(line);
+  return svg;
+}
+
 // A list of types of favorites, which its hidden input keeps as text with commas
 const listOf = (input) => input.value.split(",").filter(Boolean);
 
@@ -444,8 +493,10 @@ function typeBoxes(input, key, text) {
   const inUse = Object.assign(document.createElement("div"), { className: "in-use" });
   const unused = Object.assign(document.createElement("div"), { className: "types unused" });
   if (ordered) row.append(inUse, unused);
-  const boxes = Object.entries(FAVORITE_TYPES).map(([value, name]) => {
+  const boxes = FAVORITE_TYPES.map((value) => {
     const label = document.createElement("label");
+    const name = document.createElement("span"), symbol = document.createElement("span");
+    symbol.className = "symbol";
     const box = Object.assign(document.createElement("input"), { type: "checkbox", value });
     box.onchange = () => {
       if (ordered && box.checked) { // a new one goes last
@@ -454,17 +505,23 @@ function typeBoxes(input, key, text) {
         order.splice(last + 1, 0, value);
         inputs.favoriteOrder.value = order.join();
       }
-      const checked = boxes.filter((x) => x.checked).map((x) => x.value);
+      const checked = boxes.filter((x) => x.checked && !(key === "favoriteTop" && x.row.hidden)).map((x) => x.value);
       input.value = listOf(inputs.favoriteOrder).filter((x) => checked.includes(x)).join();
       input.dispatchEvent(new Event("input"));
     };
-    label.append(box, name);
+    label.append(box, symbol, name);
     box.row = label;
+    box.show = (category) => {
+      name.textContent = category.name;
+      symbol.replaceChildren(iconOf(category.icon, category.colors[0]));
+      if (!ordered) return;
+      for (const [i, arrow] of box.arrows.entries()) arrow.setAttribute("aria-label", `Move ${category.name} ${i ? "down" : "up"}`);
+      box.edit.setAttribute("aria-label", `Edit ${category.name}`);
+    };
     if (ordered) {
       box.row = Object.assign(document.createElement("div"), { className: "type" });
       const arrow = (sign, direction, step) => {
         const button = Object.assign(document.createElement("button"), { type: "button", textContent: sign, title: `Move ${direction}` });
-        button.setAttribute("aria-label", `Move ${name} ${direction}`);
         button.onclick = () => {
           const order = listOf(inputs.favoriteOrder);
           // Trades places with the next one in use, past those that aren't
@@ -480,7 +537,9 @@ function typeBoxes(input, key, text) {
         return button;
       };
       box.arrows = [arrow("↑", "up", -1), arrow("↓", "down", 1)];
-      box.row.append(label, ...box.arrows);
+      box.edit = Object.assign(document.createElement("button"), { type: "button", className: "edit", textContent: "Edit" });
+      box.edit.onclick = () => editCategory(value);
+      box.row.append(label, box.edit, ...box.arrows);
     }
     row.append(box.row);
     return box;
@@ -491,20 +550,23 @@ function typeBoxes(input, key, text) {
     boxes.sort((a, b) => order.indexOf(a.value) - order.indexOf(b.value));
     if (ordered) {
       const used = boxes.filter((box) => chosen.includes(box.value));
-      const names = Object.keys(FAVORITE_TYPES);
-      const others = boxes.filter((box) => !used.includes(box)).sort((a, b) => names.indexOf(a.value) - names.indexOf(b.value));
+      const others = boxes.filter((box) => !used.includes(box)).sort((a, b) => FAVORITE_TYPES.indexOf(a.value) - FAVORITE_TYPES.indexOf(b.value));
       const focused = document.activeElement;
       inUse.replaceChildren(...used.map((box) => box.row));
       unused.replaceChildren(...others.map((box) => box.row));
       if (row.contains(focused)) focused.focus({ preventScroll: true }); // moving the rows takes the focus away
       for (const [i, box] of used.entries()) [box.arrows[0].disabled, box.arrows[1].disabled] = [i === 0, i === used.length - 1];
     } else if (boxes.some((box, i) => box.row !== row.children[i])) row.append(...boxes.map((box) => box.row));
+    const inUseNow = listOf(inputs.favoriteTypes), top = chosen.filter((x) => inUseNow.includes(x)).length;
     for (const box of boxes) {
+      const category = categoryOf(box.value);
       box.checked = chosen.includes(box.value);
-      if (ordered) box.disabled = box.checked ? chosen.length === 1 : chosen.length >= MOST_TYPES;
-      else box.parentElement.hidden = !listOf(inputs.favoriteTypes).includes(box.value);
+      box.row.hidden = !category || (!ordered && !inUseNow.includes(box.value));
+      if (category) box.show(category);
+      if (ordered) box.disabled = box.checked && chosen.length === 1;
+      else if (key === "favoriteTop") box.disabled = box.checked ? top === 1 : top >= MOST_TOP;
     }
-    if (ordered) inputs.favoriteFilter?.oninput?.();
+    if (ordered) for (const other of ["favoriteTop", "favoriteFilter"]) inputs[other]?.oninput?.();
   };
   return row;
 }
@@ -566,7 +628,8 @@ for (const [title, fields] of Object.entries(GROUPS)) {
   sections[title] = set;
   if (title === "Favorites") {
     set.append(Object.assign(document.createElement("p"), { className: "hint", textContent:
-      "Clicking a photo's symbol goes through these types in order. Photos keep the types you turn off. Each screen can change Show only in its own menu." }));
+      "Clicking a photo's symbol goes through the top categories and then removes the mark. Holding it offers all. Photos keep the categories you turn off. Each screen can change Show only in its own menu." }),
+      Object.assign(document.createElement("p"), { className: "hint", id: "dropped", hidden: true }));
   }
   if (title === "Phones and tablets") {
     box.classList.add("pair");
@@ -681,7 +744,7 @@ function showLayout() {
   transition.exact = isGrid && chosen === "crossfade" ? chosen : undefined;
   transition.value = transition.exact ? "fade" : chosen;
 }
-const SERVER_ONLY = ["cacheLimit", "maxImageSize", "rescanMode", "rescanSeconds", "rescanAt", "photosProcessed", "destructive", "favoriteOrder", "favoriteTypes", "folderOrder"]; // shared by all screens
+const SERVER_ONLY = ["cacheLimit", "maxImageSize", "rescanMode", "rescanSeconds", "rescanAt", "photosProcessed", "destructive", "favoriteOrder", "favoriteTypes", "favoriteTop", "folderOrder"]; // shared by all screens
 
 let data = null; // the server's last answer
 // The photo sources and the video sources. Not saved yet are `edits`, which are name: on or off, and `chosen`,
@@ -772,6 +835,9 @@ function render() {
   for (const input of Object.values(inputs)) if (input.oninput) input.oninput();
   showMode(values.theme);
   showLayout();
+  const dropped = Object.entries(data.droppedMarks);
+  $("dropped").hidden = !dropped.length;
+  $("dropped").textContent = `There are 10 categories now. These marks from before don't show, but stay in the files: ${dropped.map(([name, count]) => `${name} (${count.toLocaleString()})`).join(", ")}.`;
   showCache();
   showSources();
   // It can always be turned off
@@ -1000,7 +1066,7 @@ $("settings").onsubmit = async (event) => {
 window.addEventListener("keydown", (event) => {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "s" || $("panel").hidden) return;
   event.preventDefault(); // the browser would save the page
-  if (!event.repeat && !$("settings").inert && !$("deleted").open) $("settings").requestSubmit();
+  if (!event.repeat && !$("settings").inert && !$("deleted").open && !$("category").open) $("settings").requestSubmit();
 });
 $("settings").addEventListener("input", () => ($("message").textContent = "")); // it was about what was there before
 
@@ -1160,6 +1226,139 @@ $("clear-deleted").onclick = async () => {
   }
 };
 $("close-deleted").onclick = () => $("deleted").close();
+
+// The window for the name, icon and color of a category
+const SUGGESTED = ["heart", "star", "account", "account-group", "baby-face", "human-male-female-child", "paw", "dog", "cat", "horse", "bird", "fish", "flower", "tree",
+  "image-filter-hdr", "beach", "waves", "weather-sunny", "weather-sunset", "snowflake", "ski", "hiking", "bike", "sail-boat", "car", "airplane", "train", "motorbike",
+  "bag-suitcase", "map-marker", "city", "home", "bank", "church", "castle", "silverware-fork-knife", "glass-wine", "coffee", "cake-variant", "gift", "party", "ring",
+  "high-heel", "music", "theater", "palette", "camera", "soccer", "trophy", "school", "book-open-variant", "briefcase", "balloon", "pine-tree", "campfire", "tent"];
+const MOST_ICONS = 120; // in the list at once
+let icons; // all of them: [name, other words, path, path of the outline]
+let edited; // {id, icon, color} of the open window
+
+function findIcons(text) {
+  const words = text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (!words.length) return SUGGESTED.map((name) => icons.find((x) => x[0] === name)).filter(Boolean);
+  const rated = [];
+  for (const icon of icons) {
+    const name = icon[0].split("-"), others = icon[1].split(" ");
+    // The best are those with the whole word in their name, and short names before long ones
+    const points = words.map((word) => (name.includes(word) ? 0 : name.some((x) => x.startsWith(word)) ? 10 : others.includes(word) ? 20
+      : others.some((x) => x.startsWith(word)) ? 30 : Infinity));
+    const total = points.reduce((a, b) => a + b) + name.length;
+    if (total < Infinity) rated.push([total, icon]);
+  }
+  return rated.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+}
+
+function showIcons() {
+  if (!icons) return;
+  const text = $("icon-search").value.trim(), found = findIcons(text);
+  $("icons").replaceChildren(...found.slice(0, MOST_ICONS).map(([name, , path]) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", title: name.replaceAll("-", " ") });
+    button.setAttribute("aria-label", button.title);
+    button.dataset.icon = name;
+    button.append(iconOf(path));
+    button.onclick = () => {
+      Object.assign(edited, { icon: name, path });
+      showLook();
+    };
+    return button;
+  }));
+  $("icons").scrollTop = 0;
+  $("icons-hint").textContent = !text ? `Some suggestions. Search all ${icons.length.toLocaleString()} icons in English.` : !found.length ? "No icon found. Try another English word."
+    : found.length > MOST_ICONS ? `The first ${MOST_ICONS} of ${found.length.toLocaleString()} icons` : `${found.length} ${found.length === 1 ? "icon" : "icons"}`;
+  showLook();
+}
+
+function showLook() {
+  for (const button of $("icons").children) button.setAttribute("aria-pressed", button.dataset.icon === edited.icon);
+  for (const button of $("colors").querySelectorAll("button")) button.setAttribute("aria-pressed", button.dataset.color === edited.color);
+  $("colors").querySelector("input").value = edited.color;
+  $("category-look").replaceChildren(iconOf(edited.path), iconOf(edited.path, edited.color), $("category-name").value.trim());
+}
+
+function showMarks() {
+  const { marks } = categoryOf(edited.id);
+  $("category-marks").hidden = !marks;
+  $("category-marks").firstElementChild.textContent = `${marks.toLocaleString()} ${marks === 1 ? "mark has" : "marks have"} this category and will follow the change.`;
+  $("clear-marks").textContent = `Clear ${marks === 1 ? "it" : "them"}…`;
+  $("clear-marks").sure = false;
+}
+
+async function editCategory(id) {
+  const category = categoryOf(id);
+  edited = { id, icon: category.iconName, path: category.icon, color: category.colors[0] };
+  $("category-name").value = category.name;
+  $("icon-search").value = $("category-message").textContent = "";
+  const own = [...new Set(data.categories.map((x) => x.standard.colors[0]))];
+  $("colors").replaceChildren(...own.map((color) => {
+    const button = Object.assign(document.createElement("button"), { type: "button" });
+    button.setAttribute("aria-label", `Color ${color}`);
+    button.dataset.color = button.style.background = color;
+    button.onclick = () => {
+      edited.color = color;
+      showLook();
+    };
+    return button;
+  }));
+  const other = Object.assign(document.createElement("input"), { type: "color", title: "Another color" });
+  other.setAttribute("aria-label", "Another color");
+  other.oninput = () => {
+    edited.color = other.value;
+    showLook();
+  };
+  $("colors").append(other);
+  showMarks();
+  showLook();
+  $("category").showModal();
+  if (icons) return showIcons();
+  $("icons-hint").textContent = "Loading the icons…";
+  try {
+    icons = await (await askDeleted("icons")).json();
+    showIcons();
+  } catch (error) {
+    $("icons-hint").textContent = `The icons can't be loaded. ${error.message}`;
+  }
+}
+
+let searchTimer;
+$("icon-search").oninput = () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(showIcons, 120);
+};
+$("icon-search").onkeydown = (event) => event.key === "Enter" && event.preventDefault(); // it would save
+$("category-name").oninput = showLook;
+$("category-cancel").onclick = () => $("category").close();
+$("category-standard").onclick = () => {
+  const { standard } = categoryOf(edited.id);
+  Object.assign(edited, { icon: standard.iconName, path: standard.icon, color: standard.colors[0] });
+  $("category-name").value = standard.name;
+  showLook();
+};
+async function changeCategory(path, body, done) {
+  const worked = await runKeepingEdits(path, body, done);
+  if (!worked) $("category-message").textContent = $("message").textContent;
+  if (!session) $("category").close();
+  return worked;
+}
+$("clear-marks").onclick = async () => {
+  const button = $("clear-marks"), { marks, name } = categoryOf(edited.id);
+  if (!button.sure) {
+    button.sure = true;
+    button.textContent = `Really remove ${marks === 1 ? "this mark" : `all ${marks.toLocaleString()} marks`}?`;
+    $("category-message").textContent = "This can't be undone. The photos and videos themselves stay.";
+    return;
+  }
+  if (!await changeCategory("category/clear", { id: edited.id }, `Removed the marks of ${name}.`)) return;
+  $("category-message").textContent = "The marks are removed.";
+  showMarks();
+};
+$("category-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const { id, icon, color } = edited;
+  if (await changeCategory("category", { id, icon, color, name: $("category-name").value }, "Saved. Frames will update within a minute.")) $("category").close();
+};
 
 async function signOut(path, done) {
   try {

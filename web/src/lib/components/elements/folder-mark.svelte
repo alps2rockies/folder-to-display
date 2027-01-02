@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import * as api from '$lib/index';
 	import { favoriteType } from '$lib/constants/favorites';
+	import { configStore } from '$lib/stores/config.store';
 	import { folderLineShown, folderQuestionOpen, folderToMark, galleryOpen, markChanged, markChoice, stripLift, toSay, undoLineShown, viewedPhoto, viewedVideo } from '$lib/stores/viewer.store';
 	import Question from '../gallery-page/question.svelte';
 	import Icon from './icon.svelte';
@@ -29,7 +30,7 @@
 	let working = $state(false);
 	let timer: number | undefined;
 
-	const nameOf = (type: string) => favoriteType(type)?.name ?? '';
+	const nameOf = (type: string) => favoriteType(type, $configStore)?.name ?? '';
 	const title = $derived.by(() => {
 		if (!asking) return '';
 		const { name, before, now } = asking;
@@ -156,7 +157,7 @@
 			<button type="button" id="cancel-folder-mark" autofocus onclick={cancel}>Cancel</button>
 			<button type="button" id="confirm-folder-mark" disabled={working} onclick={confirm}>
 				<span class="flex items-center gap-2">
-					{#if asking.now}<Icon path={favoriteType(asking.now)!.icon} size="1.2rem" ariaHidden />{/if}
+					{#if asking.now}<Icon path={favoriteType(asking.now, $configStore)?.icon ?? ''} size="1.2rem" ariaHidden />{/if}
 					{asking.now ? (asking.before ? 'Change' : 'Mark') : 'Remove'}
 				</span>
 			</button>

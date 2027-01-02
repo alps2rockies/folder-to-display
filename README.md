@@ -21,7 +21,7 @@ It is originally based on the [ImmichFrame](https://github.com/immichFrame/Immic
 - **Gallery:** browse, select, index and delete photos and folders.
 - **Picture Wall:** one endless wall of all photos, from 10 to 1500 pixels each, to drag in every direction.
 - **Videos:** a page like the gallery, which plays them with sound and full screen.
-- **Favorites:** mark photos, videos and folders with up to 7 of 13 types, and filter the slideshow by them.
+- **Favorites:** mark photos, videos and folders with 10 categories that you can rename and give icons and colors of your own, and filter the slideshow by them.
 - **Shield:** show only one photo source on a screen, at once.
 - **Large view:** zoom, swipe, or play the photos of a folder.
 - **Looks:** six transitions, Day, Night and Automatic mode, seven backgrounds and eleven accent colors.
@@ -195,7 +195,7 @@ The app can't change your files unless you set this up. It then moves what you d
   The picture crumples into a paper ball and flies into the trash can. Devices that can't draw that, or are too slow, show it shrink into the trash can.
 - **With the right mouse button or a finger,** on an open photo or video: hold it still anywhere on the picture for a moment, move to **Delete photo** or **Delete video** in the list and let go.
   For the folder of a photo, there is **Delete folder** with a mouse. With a finger, hold **Delete photo** for 2 seconds: it fills with red, and letting go while it fills deletes nothing.
-  Only the folder asks first. The entries are below the types of [favorites](#favorites), or above them when the list opens above the mouse or your finger. You can also lift your finger first and then tap an entry.
+  Only the folder asks first. The entries are below the categories of [favorites](#favorites), or above them when the list opens above the mouse or your finger. You can also lift your finger first and then tap an entry.
 - **In the slideshow and on the Picture Wall:** hold the right mouse button on a photo or a video, move to **Delete photo** or **Delete video** and let go. It always asks first, and there is nothing for
   whole folders there. Undo shows for 3 seconds after a photo.
 - **In the gallery:** press the trash can at the top right of a photo, video or folder. With a mouse, it shows when you point at the
@@ -288,11 +288,11 @@ The magnifying glass at the top left sets what this screen shows. A dot on it me
   - **Enter or "Show all results"** opens all of them in the gallery, and also finds names shorter than 3 characters. Its tiles begin at up to 165 pixels wide at each search, whatever the size is elsewhere.
   - It looks through all photo and video sources that are on, wherever you start it. While "Show only" is on, it only finds what that shows.
   - Capitals and accents make no difference. With several words, all of them have to be in the name.
-  - The name of a [favorite](#favorites) type in use, such as Travel, also finds everything marked with it.
+  - The name of a [favorite](#favorites) category in use, such as Travel, also finds everything marked with it.
   - With the shield on, it only looks in the default photo source and the default video source. Each heading shows up to 5,000, and a message says how many there are.
   - The arrows of an open photo go through the photos that were found, and those of a video through the videos. You can mark both together, but not delete them together.
 - **The button left of the search box** is [the shield](#the-shield), which only shows the default source. It is red while it is off.
-- **Show only** has a switch for each type of [favorites](#favorites) that something in the sources of this screen has, in the slideshow, on the Picture Wall and in the photo and video folders. **Everything marked** turns on all types at once. See [Filter by type](#filter-by-type).
+- **Show only** has a switch for each category of [favorites](#favorites) that something in the sources of this screen has, in the slideshow, on the Picture Wall and in the photo and video folders. **Everything marked** turns on all categories at once. See [Filter by category](#filter-by-category).
 - **Include videos** mixes the videos into the [Picture Wall](#picture-wall). The switch is there on the wall, if there are [video folders](#photo-and-video-folders) to show.
 - **Sources** opens a list with a switch for each photo and video source that is on at the [admin page](#admin-page). Unlike the rest of this menu, these are for all screens, without the admin password.
   - A source that is off leaves the slideshow, the Picture Wall, the folders, the search and "Show only": at once on this screen, and within about a minute on others. An open photo or video of it closes.
@@ -326,7 +326,7 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 | See all photos of the folder | Symbol with the small squares at the top | The same |
 | Back to all photos of the folder, for a photo that was chosen there | Click the photo | Tap the photo |
 | Close | X, click, right click, Escape, or four clicks of the wheel out with Ctrl | Tap beside the photo, or tap it for the buttons and press X. Tap with two fingers, or pinch together at normal size |
-| Mark as a [favorite](#favorites) | Symbol at the top, or F, J, P, S. Or hold the right button anywhere, move to a type and let go | Symbol at the top. Or hold a finger still on the photo for half a second, then move to a type and let go, or lift it and tap one |
+| Mark as a [favorite](#favorites) | Symbol at the top. Or hold the right button anywhere, move to a category and let go | Symbol at the top. Or hold a finger still on the photo for half a second, then move to a category and let go, or lift it and tap one |
 | Show the photo's folder and the one above it | "i" at the top, or I. They also show while you hold the right button | "i" at the bottom right |
 | [Delete](#delete-photos-and-videos) | Trash can, or Delete. Or hold the right button anywhere, and let go on Delete photo or Delete folder | Trash can. Or hold a finger on the photo, and choose Delete photo. Hold that for 2 seconds for its folder |
 | Film strip, once it is on | Move the mouse to the bottom, then scroll with the wheel and click a photo | Shows with the buttons. Swipe it and tap a photo |
@@ -436,10 +436,9 @@ close the video. In a browser that doesn't offer this to pages, the button is hi
 | Up, Down | Volume |
 | M | Sound off or on |
 | I, or hold the right mouse button | Name of the file |
-| Hold the right mouse button, or a finger still on the video | Opens the list of [favorite](#favorites) types at the mouse, with Delete video. Move to one and let go. A finger can also lift and then tap one |
+| Hold the right mouse button, or a finger still on the video | Opens the list of [favorite](#favorites) categories at the mouse, with Delete video. Move to one and let go. A finger can also lift and then tap one |
 | Page Up, Page Down | Previous or next video |
 | Delete | [Delete the video](#delete-photos-and-videos) |
-| F, J, P, S | Mark as a [favorite](#favorites) |
 | Escape, right click, Back | Close |
 
 **Which files play** depends on what is inside, because they are sent as they are. H.264 plays nearly everywhere. HEVC (H.265), which iPhones often record, plays in Safari,
@@ -447,40 +446,46 @@ in Chrome on Mac and Android, and on Windows only with the right hardware. A vid
 
 ### Favorites
 
-Each photo, video or folder can have one type: **Favorite**, **Architecture**, **Animals**, **Events**, **Food & Drink**, **Jewelry**, **Landscape**,
-**Macro**, **Party**, **Portraits**, **Travel**, **Transportation** or **Fashion**. Choose one to seven of them and their order on the admin page, for all screens.
-Any screen with the access token can mark, and all screens share the marks.
+Each photo, video or folder can have one category. There are 10 of them, and all can be in use at once: **Favorite**, **Animals**, **Food & Drink**, **Jewelry**,
+**Landscape**, **Party**, **Portraits**, **Travel**, **Transportation** and **Fashion**. Any screen with the access token can mark, and all screens share the marks.
 
-- **In the gallery,** press the symbol at the top left of a tile. Each press goes to the next type, and after the last one to none.
-- **On an open photo or video,** press the symbol at the top. F marks it as Favorite, J as Jewelry, P as Party and S as
-  Fashion, if that type is in use. The same key again removes the mark.
-- **All types in a list:** hold the symbol for half a second, on an open photo or video or on a tile in the gallery. Choose a type, or None to
+**To make them your own,** press Edit beside one on the admin page. Choose a name, an icon and a color. The search finds 5,302 icons by English words, such as dog, snow or boat.
+Marks stay with their category, so if Travel becomes Skiing, everything marked as Travel is marked as Skiing. The same window can clear its marks first, and has a button for the original look.
+There you also choose which categories are in use, their order, and up to four **top categories** for clicking.
+
+- **In the gallery,** press the symbol at the top left of a tile. Each press goes to the next top category, and after the last one to none.
+  On something with another category, a press removes the mark.
+- **On an open photo or video,** press the symbol at the top. It works in the same way.
+- **All categories in a list:** hold the symbol for half a second, on an open photo or video or on a tile in the gallery. Choose a category, or None to
   remove the mark.
-- **Without a second click:** hold the symbol, move to a type and let go. With a mouse, on an open photo or video, you can hold the right button anywhere on the picture
+- **Without a second click:** hold the symbol, move to a category and let go. With a mouse, on an open photo or video, you can hold the right button anywhere on the picture
   instead, and in the slideshow and on the Picture Wall on a photo. On a touch screen, hold a finger still on an open photo or video. Letting go beside the list changes nothing.
-- **The folder of a photo or video:** in the list of an open photo or video or of a tile, hold a type for 2 seconds, or rest on it while you still hold the button. It fills with its color, and then asks whether to mark the folder as
-  that. Hold None, or the type that the folder already is, to remove its mark. Undo shows for 10 seconds. The folder gets one mark, which counts for everything in it,
+- **The folder of a photo or video:** in the list of an open photo or video or of a tile, hold a category for 2 seconds, or rest on it while you still hold the button. It fills with its color, and then asks whether to mark the folder as
+  that. Hold None, or the category that the folder already is, to remove its mark. Undo shows for 10 seconds. The folder gets one mark, which counts for everything in it,
   also in folders inside and for what you add later. The photos keep marks of their own, and their symbols don't change. Letting go early or moving your finger does nothing.
-- **Several:** [select them](#select-several), then press the symbol at the top right and choose a type or None.
+- **Several:** [select them](#select-several), then press the symbol at the top right and choose a category or None.
 - **A whole source** can't be marked. Marks that an older version gave to one don't count anymore, but stay in `favorites.json`.
-- **To see them,** turn on **Everything marked** or single types in the [filter menu](#filter-menu). In the photo and video folders, folders and photos then have sections of their own, and **From all Sources** shows there too:
+- **To see them,** turn on **Everything marked** or single categories in the [filter menu](#filter-menu). In the photo and video folders, folders and photos then have sections of their own, and **From all Sources** shows there too:
   - Off: the folders and photos on the open page that are marked themselves, also inside of a marked folder. If nothing is, a button shows what is marked in all folders, or the whole folder until you leave it.
   - On: everything that is marked in all folders, in one list with up to 50,000 photos. What is inside of a marked folder isn't listed by itself, because that folder is. Each screen remembers this switch.
 
-Files keep the types that you turn off, but these don't show. A mark belongs to the name and folder of a file. Moving or renaming it outside of Alpvio
+Files keep the categories that you turn off, but these don't show. A mark belongs to the name and folder of a file. Moving or renaming it outside of Alpvio
 loses the mark, but deleting and putting it back keeps it.
 
-Before you go back to an older version, copy `favorites.json`. The first mark you change there removes types that it doesn't know. The type Auto of an earlier version is now Transportation.
+Older versions had 13 categories. Architecture, Events and Macro are gone, unless one of them was in use or had marks. Then it stays, and one without marks is gone instead.
+If more than 10 had marks, those with the fewest don't show anymore. Their marks stay in the files, and the admin page lists them.
 
-#### Filter by type
+Going back to an older version keeps the marks, but shows the original names and icons, and if more than 7 categories were in use, only the 4 from the start.
 
-Turn on types in the [filter menu](#filter-menu) for one screen, or under "Show only" on the admin page. With all of them off, everything shows.
+#### Filter by category
 
-- **The menu** only lists types that at least one photo has, or in the video folders, one video. On a Picture Wall with videos, both count. Photos inside of marked folders count, and with the shield on, only the default source does.
-  One that is on without a match is hidden and filters nothing, until something gets that mark. The list is up to date each time you open the menu. The admin page always lists all types in use.
-- **The slideshow** plays the photos of these types and those inside of folders marked with them, each once before any repeats, unless a grid has more frames. Changes show at once on that screen,
+Turn on categories in the [filter menu](#filter-menu) for one screen, or under "Show only" on the admin page. With all of them off, everything shows.
+
+- **The menu** only lists categories that at least one photo has, or in the video folders, one video. On a Picture Wall with videos, both count. Photos inside of marked folders count, and with the shield on, only the default source does.
+  One that is on without a match is hidden and filters nothing, until something gets that mark. The list is up to date each time you open the menu. The admin page always lists all categories in use.
+- **The slideshow** plays the photos of these categories and those inside of folders marked with them, each once before any repeats, unless a grid has more frames. Changes show at once on that screen,
   and within a minute on others. If nothing matches, all photos play, or all of the default source with the shield on.
-- **The photo and video folders** show only what is marked with these types itself. The number on a folder counts everything in it. What loses its mark gets
+- **The photo and video folders** show only what is marked with these categories itself. The number on a folder counts everything in it. What loses its mark gets
   darker and stays until the folder is opened again. If nothing matches at all, everything shows. Deleting, marking or indexing a folder always means everything in it, and the first two questions say how much is hidden.
 - The arrows in the large view go through what shows where the photo was opened. From the slideshow and the Picture Wall, that includes everything inside of marked folders.
 
@@ -517,7 +522,7 @@ These are shared by all screens:
 - **Photos processed at once:** more fills the cache faster, but uses more memory and processor.
 - **Max cache size:** when the cache is full, the copies shown longest ago are deleted first.
 - **Clean cache:** deletes all resized copies. They are made again when needed.
-- **Types in use:** which [favorites](#favorites) there are, and their order.
+- **Categories in use:** which [favorites](#favorites) there are, their order, names, icons and colors, and which ones a click goes through.
 
 While a screen waits for new copies, "Creating image cache - performance may be affected" flashes there. This is
 normal the first time photos are shown.
@@ -603,9 +608,12 @@ The admin page is the easiest way to change settings. They are stored in `/confi
 | `wallMotion` | `false` | Ken Burns: the Picture Wall moves slowly by itself |
 | `favoritesFlat` | `false` | With a filter, the photo and video folders list [what is marked in all folders](#favorites) |
 | `folderOrder` | `name` | `name`, `newest` or `oldest`: the [order of photos and videos](#order-by-date) in folders, for all screens |
-| `favoriteTypes` | `["favorite", "jewelry", "landscape", "transportation"]` | The one to seven [types of favorites](#favorites) in use, also `architecture`, `animals`, `events`, `food`, `macro`, `party`, `portraits`, `travel` and `shoes` (Fashion) |
-| `favoriteOrder` | `[]` | The order of the types, or the one above if empty. Types that are missing come last |
-| `favoriteFilter` | `[]` | The types that a screen [shows only](#filter-by-type), or everything if empty |
+| `favoriteTypes` | `["favorite", "jewelry", "landscape", "transportation"]` | The one to ten [categories](#favorites) in use, by their original names, also `animals`, `food`, `party`, `portraits`, `travel` and `shoes` (Fashion) |
+| `favoriteOrder` | `[]` | The order of the categories, or the one above if empty. Those that are missing come last |
+| `favoriteTop` | `[]` | Up to four that a click on the symbol goes through, or the first four in use if empty |
+| `favoriteLooks` | `{}` | The names, icons and colors that were changed |
+| `favoriteKept` | | Which 10 categories there are. The app chooses them once |
+| `favoriteFilter` | `[]` | The categories that a screen [shows only](#filter-by-category), or everything if empty |
 
 ### Transitions
 
@@ -679,6 +687,9 @@ They are converted once to the closest match or ignored, and no longer used afte
 Derived from [ImmichFrame](https://github.com/immichFrame/ImmichFrame) and modified since December 2026.
 Developed with [Claude](https://claude.com/claude-code), Anthropic's AI model, as a contributor. Licensed
 GPL-3.0, see [LICENSE.txt](LICENSE.txt).
+
+The icons for favorites in `icons.json.gz` are from [Material Design Icons](https://pictogrammers.com/library/mdi/) by Pictogrammers, under the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), except for the two drawn for this app.
 
 The animals in the screenshots were photographed at
 [Smithsonian's National Zoo and Conservation Biology Institute](https://www.si.edu/openaccess) (CC0).

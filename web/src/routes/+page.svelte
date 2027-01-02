@@ -44,6 +44,8 @@
 		'folderOrder',
 		'favoritesVersion',
 		'favoriteTypes',
+		'favoriteDetails',
+		'favoriteTop',
 		'noFavorites',
 		'fadeTime',
 		'transition',

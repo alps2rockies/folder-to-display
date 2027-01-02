@@ -223,7 +223,7 @@
 					(api.isSearch(wanted)
 						? nothingFound(wanted, answer.filtered)
 						: answer.filtered
-							? `Nothing on this page is marked${everything ? '' : ` as ${filter.map((x) => favoriteType(x)?.name).join(' or ')}`}.`
+							? `Nothing on this page is marked${everything ? '' : ` as ${filter.map((x) => favoriteType(x, $configStore)?.name).join(' or ')}`}.`
 							: `There are no ${wordFor(video)}s here.`);
 				if (!problem && answer.filtered && !api.isSearch(wanted)) offer = answer.inMarked || $configStore.favoritesFlat ? 'whole' : 'all';
 				if (looking) retryTimer = window.setTimeout(() => show(wanted, true, from, before), RETRY_MS);
@@ -348,7 +348,7 @@
 
 	// Another filter in the menu at the top left
 	const filter = $derived($configStore.favoriteFilter ?? []);
-	const everything = $derived(filter.length > 0 && isEverything(filter, $configStore.favoriteTypes));
+	const everything = $derived(filter.length > 0 && isEverything(filter, $configStore));
 	const filterNow = $derived(filter.join());
 	const typesNow = $derived(`${$configStore.favoriteTypes}`);
 	const listNow = $derived(`${filter.length > 0 && !!$configStore.favoritesFlat}`); // what is marked in all folders
@@ -458,7 +458,7 @@
 		});
 	});
 
-	const typesInUse = $derived(favoriteTypes($configStore.favoriteTypes));
+	const typesInUse = $derived(favoriteTypes($configStore));
 	// These are no longer part of what the filter shows, but stay until the folder is opened again
 	let gone: ReadonlySet<string> = $state.raw(new Set());
 	let goneAsked = 0;
@@ -525,7 +525,7 @@
 		if (!folders.length && !photos.length) return say("A whole source can't be marked");
 		if (!(await setMark(folders.map((x) => x.id), photos.map((x) => x.id), mark))) return;
 		const count = (folders.length + photos.length).toLocaleString();
-		const text = mark ? `${count} marked as ${favoriteType(mark)?.name}` : `${count} no longer marked`;
+		const text = mark ? `${count} marked as ${favoriteType(mark, $configStore)?.name}` : `${count} no longer marked`;
 		say(left ? `${text}, but not ${left > 1 ? 'the whole sources' : 'the whole source'}` : text);
 		clearChosen();
 	}
@@ -1251,11 +1251,11 @@
 						class:on={mark}
 						class:given={justMarked.has(id)}
 						data-bar
-						aria-label={markLabel(mark, $configStore.favoriteTypes, name)}
-						title="{markLabel(mark, $configStore.favoriteTypes)}. {HOLD_FOR_TYPES}"
+						aria-label={markLabel(mark, $configStore, name)}
+						title="{markLabel(mark, $configStore)}. {HOLD_FOR_TYPES}"
 						use:holdButton={{ opens: true, onhold: () => chooseMarkOf(id, mark, !!video, true), of: id }}
 						onmousedown={keepFocus}
-						onclick={() => setMark([id], [], nextMark(mark, $configStore.favoriteTypes))}
+						onclick={() => setMark([id], [], nextMark(mark, $configStore))}
 					>
 						<Mark {mark} size="1.1rem" given={justMarked.has(id)} splash={justMarked.size === 1} />
 					</button>
@@ -1306,11 +1306,11 @@
 					class:on={mark}
 					class:given={justMarked.has(id)}
 					data-bar
-					aria-label={markLabel(mark, $configStore.favoriteTypes, name)}
-					title="{markLabel(mark, $configStore.favoriteTypes)}. {HOLD_FOR_TYPES}"
+					aria-label={markLabel(mark, $configStore, name)}
+					title="{markLabel(mark, $configStore)}. {HOLD_FOR_TYPES}"
 					onmousedown={keepFocus}
 					use:holdButton={{ opens: true, onhold: () => chooseMarkOf(id, mark, !!video), of: id }}
-					onclick={() => setMark([], [id], nextMark(mark, $configStore.favoriteTypes))}
+					onclick={() => setMark([], [id], nextMark(mark, $configStore))}
 				>
 					<Mark {mark} size="1.1rem" given={justMarked.has(id)} splash={justMarked.size === 1} />
 				</button>

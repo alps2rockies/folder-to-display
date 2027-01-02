@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import * as api from '$lib/index';
 	import { favoriteType } from '$lib/constants/favorites';
+	import { configStore } from '$lib/stores/config.store';
 	import { deleteVideo } from '$lib/hooks/deleteVideos';
 	import { deleteProblem, markChanged, markChoice, photoDeleted, pictureHeld, removedPhotos, rightHeldAt, rightPressedAt, toSay, type ViewedPhoto } from '$lib/stores/viewer.store';
 	import Question from '../gallery-page/question.svelte';
@@ -72,7 +73,7 @@
 		try {
 			await api.markFavorites([], [id], type, video);
 			$markChanged = { photo: id, mark: type };
-			$toSay = type ? `Marked as ${favoriteType(type)?.name}` : 'No longer marked';
+			$toSay = type ? `Marked as ${favoriteType(type, $configStore)?.name}` : 'No longer marked';
 		} catch (err) {
 			$toSay = (err as Error).message;
 		}

@@ -58,10 +58,10 @@
 
 	const shield = $derived($shieldPending ?? !!$configStore.defaultOnly);
 	const hasShield = $derived(!!$configStore.defaultSource || shield);
-	const types = $derived(favoriteTypes($configStore.favoriteTypes));
+	const types = $derived(favoriteTypes($configStore));
 	let wanted: string[] | undefined = $state.raw(); // the filter, until it is saved
 	const filter = $derived(wanted ?? $configStore.favoriteFilter ?? []);
-	const everything = $derived(types.length > 1 && isEverything(filter, $configStore.favoriteTypes));
+	const everything = $derived(types.length > 1 && isEverything(filter, $configStore));
 
 	const forWall = $derived($wallOpen && !$galleryOpen && !!$configStore.hasVideos);
 	let videosWanted: boolean | undefined = $state(); // the switch for its videos, until it is saved

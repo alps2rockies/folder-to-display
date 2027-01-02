@@ -200,7 +200,9 @@ export type ClientSettingsDto = {
     wallMotion?: boolean; // it moves slowly by itself
     favoritesFlat?: boolean;
     folderOrder?: 'name' | 'newest' | 'oldest'; // how photos are sorted in folders, the same on all screens
-    favoriteTypes?: string[]; // those in use, up to seven, in their order
+    favoriteTypes?: string[]; // those in use, in their order
+    favoriteDetails?: import('$lib/constants/favorites').FavoriteType[]; // the same ones, and how they look. Empty without the access token.
+    favoriteTop?: string[]; // those that a click on the symbol goes through
     favoriteFilter?: string[]; // this screen shows only these types, or everything if empty
     favoritesVersion?: number; // changes with the favorites, if there is a filter
     noFavorites?: boolean; // there is a filter, but no photo for it

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Alpvio: serves the ImmichFrame slideshow UI from a folder tree (GPL-3.0)."""
-import argparse, ctypes, errno, hashlib, hmac, io, itertools, json, math, mimetypes, os, random, re, secrets, shutil, sqlite3, stat, struct, subprocess, sys, threading, time, unicodedata, uuid, zlib
+import argparse, ctypes, errno, gzip, hashlib, hmac, io, itertools, json, math, mimetypes, os, random, re, secrets, shutil, sqlite3, stat, struct, subprocess, sys, threading, time, unicodedata, uuid, zlib
 from collections import Counter, OrderedDict
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -29,7 +29,8 @@ DEFAULTS = {
     "baseFontSize": None, "theme": "night", "background": "blur", "borderSize": 2,
     "gridWideCells": True, "accent": "contrast",
     "keepAwake": True, "openIn": "slideshow", "gallerySize": 8, "galleryNames": True, "wallSize": 160, "wallVideos": False, "wallMotion": False, "favoritesFlat": False, "folderOrder": "name",
-    "favoriteTypes": ["favorite", "jewelry", "landscape", "transportation"], "favoriteOrder": [], "favoriteFilter": [],
+    "favoriteTypes": ["favorite", "jewelry", "landscape", "transportation"], "favoriteOrder": [], "favoriteTop": [], "favoriteFilter": [],
+    "favoriteKept": [], "favoriteLooks": {},  # which ones there are, and what was changed about them
     "cacheLimit": 0, "maxImageSize": 2560, "rescanMode": "every", "rescanSeconds": 3600, "rescanAt": "03:00", "photosProcessed": 4,
     "sourcesOff": [], "defaultSource": "", "destructive": False,
     "videoSourcesOff": [], "defaultVideoSource": "",
@@ -63,6 +64,7 @@ class Library:
         trash.libraries[self.WORD] = self
         self.favorites = favorites or Favorites()
         self.types = FAVORITE_TYPES[:1]  # of favorites that are in use, chosen on the admin page
+        self.type_names = {}  # type: what it is called now, which a search finds it by
         self.dates, self.order = None, "name"  # the Dates of the files, and how photos are sorted in folders, as in CHOICES
         self.filters = {}  # (whether shielded, types): (when, what the gallery shows with this filter, as in filtered)
         self.favorite_ids = {}  # (whether shielded, types): (when, sorted ids, how many there are)
@@ -551,12 +553,12 @@ class Library:
         shown = self.filtered(default_only, wanted)
         cached_as = (text, default_only, wanted if shown is not None else ())
         with self.lock:
-            stamp = (self.favorites.version, self.changes, tuple(self.types))
+            stamp = (self.favorites.version, self.changes, tuple(self.types), tuple(self.type_names.values()))
             known = self.found.get(cached_as)
             if known and known[0] == stamp:
                 return known[1:]
             names = [x for x in self.visible(default_only) if self.folders_in.get(x)]
-            types = {x for x in self.types if words and all(any(part.startswith(word) for part in plain(TYPE_NAMES[x]).split()) for word in words)}
+            types = {x for x in self.types if words and all(any(part.startswith(word) for part in plain(self.type_names.get(x, "")).split()) for word in words)}
             type_of = {k: x for k, x in self.favorites.types.items() if x in types}
             files = {source: self.sources[source] for source in names}
             folder_ids = {source: self.tree(source).ids for source in names}
@@ -1275,14 +1277,30 @@ OTHERS_NAMED = 500  # files that the app doesn't show, in the question before th
 GIVE_UP_AFTER = 10  # files in a row that can't be deleted or put back
 
 
-# In the order that they have until it is changed on the admin page
-FAVORITE_TYPES = ("favorite", "architecture", "animals", "events", "food", "jewelry", "landscape", "macro", "party", "portraits",
-                  "travel", "transportation", "shoes")
+# In the order that they have until it is changed on the admin page, and how they look until then:
+# name, icon in icons.json.gz, and the colors of the splash when a photo gets it
+STANDARD_LOOKS = {
+    "favorite": ("Favorite", "heart", ("#ff2d46", "#ff7a8a")),
+    "architecture": ("Architecture", "bank", ("#b08a5b", "#dcc3a1")),
+    "animals": ("Animals", "paw", ("#a8693a", "#d9a67e")),
+    "events": ("Events", "calendar-star", ("#4f63f0", "#a5b0fa")),
+    "food": ("Food & Drink", "silverware-fork-knife", ("#f2b01e", "#ffdb85")),
+    "jewelry": ("Jewelry", "ring", ("#19bfd3", "#93e6ef")),
+    "landscape": ("Landscape", "image-filter-hdr", ("#2fb55c", "#8edda8")),
+    "macro": ("Macro", "flower", ("#f0559f", "#fab0d2")),
+    "party": ("Party", "party", ("#c04df0", "#e2a8fa")),
+    "portraits": ("Portraits", "account", ("#e8745a", "#f7b9aa")),
+    "travel": ("Travel", "bag-suitcase", ("#12a594", "#83dbd0")),
+    "transportation": ("Transportation", "car", ("#2f8dff", "#8cc0ff")),
+    "shoes": ("Fashion", "high-heel", ("#f58a1f", "#ffc585")),
+}
+FAVORITE_TYPES = tuple(STANDARD_LOOKS)  # all that there ever were. The app has MOST_TYPES of them, see keep_types.
 OLD_TYPES = {"auto": "transportation"}  # from older versions, and what they are now
-MOST_TYPES = 7  # of those that can be in use
+MOST_TYPES = 10
+DROPPED_FIRST = ("architecture", "events", "macro")
+MOST_TOP = 4  # of those that a click goes through
+LONGEST_TYPE_NAME = 24  # characters
 FAVORITES_SHOWN = 50_000  # more would be too much for a browser
-# What a search finds them by. The same names as on the screens.
-TYPE_NAMES = {x: {"food": "Food & Drink", "shoes": "Fashion"}.get(x, x.capitalize()) for x in FAVORITE_TYPES}
 # Stands for the id of a folder, with the text of a search after it
 SEARCH = "search:"
 FOUND_SHOWN = 5_000  # folders, and as many photos
@@ -1338,22 +1356,37 @@ class Favorites:
                         del items[key], types[key]
             if name and len(types) > max(self.LIMIT, len(self.types)):
                 raise ValueError(f"There can be at most {self.LIMIT:,} favorites. Mark their folder instead.")
-            if self.path:
-                by_type = {x: {kind: [] for kind in self.KINDS} for x in FAVORITE_TYPES}
-                for kind, items in new.items():
-                    for key, address in items.items():
-                        by_type[types[key]][kind].append(address)
-                for kind, address in self.whole:
-                    by_type[kind]["folders"].append(address)
-                stored = {**by_type.pop(FAVORITE_TYPES[0]), "types": {k: v for k, v in by_type.items() if any(v.values())}}
-                try:
-                    temp = self.path.with_suffix(".tmp")
-                    temp.write_text(json.dumps(stored, indent=1))
-                    temp.replace(self.path)
-                except OSError as error:
-                    raise ValueError(f"The favorites can't be saved: {error.strerror}")
-            self.folders, self.photos, self.types = new["folders"], new["photos"], types  # replaced as a whole, so others can read them meanwhile
-            self.version += 1
+            self.save(new, types)
+
+    def clear(self, name):
+        """Removes all marks of this type"""
+        with self.lock:
+            types = {k: x for k, x in self.types.items() if x != name}
+            if len(types) < len(self.types):
+                self.save({kind: {k: x for k, x in getattr(self, kind).items() if k in types} for kind in self.KINDS}, types)
+
+    def counts(self):
+        """How many folders and files have each type"""
+        return Counter(self.types.values())
+
+    def save(self, new, types):
+        """Needs the lock"""
+        if self.path:
+            by_type = {x: {kind: [] for kind in self.KINDS} for x in FAVORITE_TYPES}
+            for kind, items in new.items():
+                for key, address in items.items():
+                    by_type[types[key]][kind].append(address)
+            for kind, address in self.whole:
+                by_type[kind]["folders"].append(address)
+            stored = {**by_type.pop(FAVORITE_TYPES[0]), "types": {k: v for k, v in by_type.items() if any(v.values())}}
+            try:
+                temp = self.path.with_suffix(".tmp")
+                temp.write_text(json.dumps(stored, indent=1))
+                temp.replace(self.path)
+            except OSError as error:
+                raise ValueError(f"The favorites can't be saved: {error.strerror}")
+        self.folders, self.photos, self.types = new["folders"], new["photos"], types  # replaced as a whole, so others can read them meanwhile
+        self.version += 1
 
 
 class NoSpace(ValueError):
@@ -2509,7 +2542,7 @@ INTEGERS = ("gallerySize", "wallSize", "gridSpeed", "photosAtOnce", "gridColumns
             "rescanSeconds", "photosProcessed")
 TENTHS = ("photoTime", "fadeTime", "transitionDuration", "gridInterval", "cacheLimit")
 AUTOMATIC = {"fadeTime": 1, "photosAtOnce": 1}  # one beta stored None, which now means these
-SERVER_ONLY = ("cacheLimit", "maxImageSize", "rescanMode", "rescanSeconds", "rescanAt", "photosProcessed", "sourcesOff", "defaultSource", "videoSourcesOff", "defaultVideoSource", "sourcesHidden", "videoSourcesHidden", "destructive", "favoriteOrder")  # about the server, so not part of what a screen gets or stores
+SERVER_ONLY = ("cacheLimit", "maxImageSize", "rescanMode", "rescanSeconds", "rescanAt", "photosProcessed", "sourcesOff", "defaultSource", "videoSourcesOff", "defaultVideoSource", "sourcesHidden", "videoSourcesHidden", "destructive", "favoriteOrder", "favoriteKept", "favoriteLooks")  # about the server, so not part of what a screen gets or stores
 FRAME_SHAPES = {"9:16": 9 / 16, "2:3": 2 / 3, "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1,
                 "5:4": 5 / 4, "4:3": 4 / 3, "3:2": 3 / 2, "16:9": 16 / 9}
 CHOICES = {"gridShape": tuple(FRAME_SHAPES), "layout": ("single", "splitview", "tripleview", "quadview", "grid"), "style": ("none", "solid", "transition", "blur"),
@@ -2540,10 +2573,71 @@ def convert_favorites(own):
             own[key] = [OLD_TYPES.get(x, x) if isinstance(x, str) else x for x in own[key]]
 
 
+def keep_types(in_use, marks):
+    """Older versions had more types. This chooses those that stay: the ones in use, then those with the most marks."""
+    last = [x for x in FAVORITE_TYPES if x not in DROPPED_FIRST]
+    ranked = sorted(FAVORITE_TYPES, key=lambda x: (x not in in_use, -marks[x], x not in last))
+    return [x for x in FAVORITE_TYPES if x in ranked[:MOST_TYPES]]
+
+
 def arrange_types(settings):
     """Puts the types of favorites in use in the order that was chosen."""
-    order = settings["favoriteOrder"] = settings["favoriteOrder"] or list(FAVORITE_TYPES)
-    settings["favoriteTypes"] = [x for x in order if x in settings["favoriteTypes"]]
+    kept = settings["favoriteKept"]
+    order = settings["favoriteOrder"] = [x for x in settings["favoriteOrder"] or kept if x in kept]
+    used = settings["favoriteTypes"] = [x for x in order if x in settings["favoriteTypes"]] or order[:1]
+    settings["favoriteTop"] = [x for x in used if x in settings["favoriteTop"]] or used[:MOST_TOP]
+
+
+class Icons:
+    """The icons that the types of favorites can have. All of them take much memory, so only those in use are kept."""
+    PATH = HERE / "icons.json.gz"
+
+    def __init__(self):
+        self.known = {}  # name: (its path, the path of its outline or an empty text)
+
+    def find(self, name):
+        """Its paths, or None if there is no such icon"""
+        if name not in self.known:
+            standard = {icon for _, icon, _ in STANDARD_LOOKS.values()}
+            for icon, _, path, outline in json.loads(gzip.decompress(self.PATH.read_bytes())):
+                if icon == name or icon in standard:
+                    self.known[icon] = path, outline
+        return self.known.get(name)
+
+
+ICONS = Icons()
+
+
+def check_look(look):
+    """Checks the name, icon and color that someone chose for a type of favorites. Raises ValueError."""
+    if not isinstance(look, dict) or not all(isinstance(look.get(k), str) for k in ("name", "icon", "color")):
+        raise ValueError("Expected a name, an icon and a color")
+    name = look["name"].strip()
+    if not 0 < len(name) <= LONGEST_TYPE_NAME or not name.isprintable():
+        raise ValueError(f"The name must have 1 to {LONGEST_TYPE_NAME} characters")
+    if not re.fullmatch("#[0-9a-f]{6}", look["color"]):
+        raise ValueError("Choose a color")
+    if not ICONS.find(look["icon"]):
+        raise ValueError("Choose an icon")
+    return {"name": name, "icon": look["icon"], "color": look["color"]}
+
+
+def look_of(kind, settings):
+    """How a type of favorites looks now"""
+    name, icon, colors = STANDARD_LOOKS[kind]
+    own = settings["favoriteLooks"].get(kind)
+    if own:
+        name, icon = own["name"], own["icon"]
+        if own["color"] != colors[0]:  # the second one is halfway to white
+            colors = own["color"], "#" + "".join(f"{(int(own['color'][i:i + 2], 16) + 255) // 2:02x}" for i in (1, 3, 5))
+    path, outline = ICONS.find(icon)
+    return {"id": kind, "name": name, "icon": path, "outline": outline, "colors": colors, "iconName": icon}
+
+
+def use_types(settings, *libraries):
+    for library in libraries:
+        library.types = tuple(settings["favoriteTypes"])
+        library.type_names = {x: look_of(x, settings)["name"] for x in library.types}
 
 
 def is_name_list(value):
@@ -2577,7 +2671,11 @@ def validate(changes):
             if valid:
                 value = [x for x in FAVORITE_TYPES if x in value]
                 if key == "favoriteTypes" and not 1 <= len(value) <= MOST_TYPES:
-                    raise ValueError(f"Choose 1 to {MOST_TYPES} types of favorites")
+                    raise ValueError(f"Choose 1 to {MOST_TYPES} categories")
+        elif key == "favoriteTop":
+            valid = isinstance(value, list) and all(x in FAVORITE_TYPES for x in value)
+            if valid and len(set(value)) > MOST_TOP:
+                raise ValueError(f"Choose up to {MOST_TOP} top categories")
         elif key == "favoriteOrder":
             valid = isinstance(value, list) and all(x in FAVORITE_TYPES for x in value)
             if valid:
@@ -2928,7 +3026,11 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             return ok
 
         def status(self):
-            self.json({"settings": {k: settings[k] for k in DEFAULTS}, "photos": len(library.ids),
+            marks = library.favorites.counts() + videos.favorites.counts()
+            self.json({"settings": {k: settings[k] for k in DEFAULTS}, "categories": [
+                           {**look_of(x, settings), "marks": marks[x], "standard": look_of(x, {"favoriteLooks": {}})} for x in settings["favoriteKept"]],
+                       "droppedMarks": {STANDARD_LOOKS[x][0]: marks[x] for x in FAVORITE_TYPES if marks[x] and x not in settings["favoriteKept"]},
+                       "photos": len(library.ids),
                        "scanned": library.scanned, "clock": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"), "sources": library.listing(),
                        "problem": library.problem(), "looking": library.looking(),
                        "videoSources": videos.listing(), "videosLooking": videos.looking(), "deleteProblem": trash.problem(), "deleted": len(trash.listing()), "devices": devices.listing(), "cache": cache.usage()})
@@ -2940,7 +3042,8 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             name = settings["defaultSource"] if library.has_shield() else ""
             video_name = settings["defaultVideoSource"]
             wanted, shielded = self.wanted(client), self.default_only(client)
-            return {**shown, "favoriteFilter": list(wanted), "defaultOnly": shielded, "tokenMissing": not token,
+            return {**shown, "favoriteDetails": [look_of(x, settings) for x in library.types] if self.authorized() else [],  # their names can be private
+                    "favoriteFilter": list(wanted), "defaultOnly": shielded, "tokenMissing": not token,
                     "defaultSource": self.hint(name), "defaultVideoSource": self.hint(video_name),
                     # These change with the sources that are on. The shield has only the default ones.
                     "photoSources": "" if shielded else self.hint(json.dumps(sorted(library.off))),
@@ -3060,6 +3163,10 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
         def save_shared(changes):
             """Saves settings for all screens, and applies them. They were checked before."""
             with save_lock:
+                if any(k in changes for k in ("favoriteTypes", "favoriteOrder", "favoriteTop")):
+                    arranged = {**settings, **changes}
+                    arrange_types(arranged)
+                    changes = {**changes, "favoriteTop": arranged["favoriteTop"]}
                 saved = json.loads(config_path.read_text()) if config_path.exists() else {}
                 saved.update(changes)
                 temp = config_path.with_suffix(".tmp")
@@ -3068,7 +3175,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                 resized = changes.get("maxImageSize", settings["maxImageSize"]) != settings["maxImageSize"]
                 settings.update(changes)
                 arrange_types(settings)
-                library.types = videos.types = tuple(settings["favoriteTypes"])
+                use_types(settings, library, videos)
                 library.order = videos.order = settings["folderOrder"]
                 if "cacheLimit" in changes:
                     cache.set_limit(changes["cacheLimit"])
@@ -3080,6 +3187,25 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                 slots.set_limit(settings["photosProcessed"])
                 if resized:
                     cache.clear()  # copies of the old size would never be used again
+
+        def change_category(self, body, clear):
+            """Gives a type of favorites another look, or removes its marks."""
+            kind = body.get("id")
+            if kind not in settings["favoriteKept"]:
+                raise ValueError("That category isn't there. Reload the page.")
+            if clear:
+                for source in (library, videos):
+                    source.favorites.clear(kind)
+                return
+            look = check_look(body)
+            with save_lock:
+                if any(look_of(x, settings)["name"].casefold() == look["name"].casefold() for x in settings["favoriteKept"] if x != kind):
+                    raise ValueError("Another category has this name")
+                looks = {k: v for k, v in settings["favoriteLooks"].items() if k != kind}
+                name, icon, colors = STANDARD_LOOKS[kind]
+                if look != {"name": name, "icon": icon, "color": colors[0]}:
+                    looks[kind] = look
+                self.save_shared({"favoriteLooks": looks, "favoriteKept": settings["favoriteKept"]})
 
         def turn_source(self, body, client):
             """Turns a source on or off for all screens, among those that are on at the admin page."""
@@ -3098,7 +3224,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             if not all(isinstance(x, list) and all(isinstance(y, str) for y in x) for x in chosen) or not any(chosen):
                 raise ValueError("Expected folders and photos")
             if body.get("mark") not in ("", *library.types):
-                raise ValueError("That type of favorites isn't in use anymore. Reload the page.")
+                raise ValueError("That category isn't in use anymore. Reload the page.")
             (videos if body.get("kind") == "videos" else library).mark(*chosen, body["mark"], self.default_only(client))
             self.json({})
 
@@ -3309,8 +3435,8 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                         devices.remove(key)
                     else:
                         changes, reset = validate(body.get("settings", {})), body.get("reset") is True
-                        if any(k in changes for k in (*SERVER_ONLY, *SHARED_QUICK_SETTINGS, "favoriteTypes")):
-                            raise ValueError("The photo, folder order, cache and favorite type settings are shared by all screens")
+                        if any(k in changes for k in (*SERVER_ONLY, *SHARED_QUICK_SETTINGS, "favoriteTypes", "favoriteTop")):
+                            raise ValueError("The photo, folder order, cache and favorite category settings are shared by all screens")
                         devices.update(key, changes, body.get("name"), reset)
                 elif path == "/api/admin/delete":
                     return self.delete_photo(self.read_json())
@@ -3333,6 +3459,8 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                         videos.tidy_after_restart()  # their emptied folders don't have to wait either
                     library.clear_deleted()
                     return self.json({"count": len(trash.listing())})
+                elif path in ("/api/admin/category", "/api/admin/category/clear"):
+                    self.change_category(self.read_json(), path.endswith("/clear"))
                 elif path == "/api/admin/rescan":
                     library.scan()
                     videos.scan()
@@ -3368,6 +3496,15 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                 if parts == ["api", "admin", "destructive"]:
                     if self.is_admin():
                         self.json({"on": settings["destructive"], "problem": trash.problem()})
+                    return
+                if parts == ["api", "admin", "icons"]:
+                    if self.is_admin():
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.send_header("Content-Encoding", "gzip")
+                        self.send_header("Cache-Control", "no-store")
+                        self.end_headers()
+                        self.wfile.write(Icons.PATH.read_bytes())
                     return
                 if parts == ["api", "admin", "job"]:
                     if self.is_admin():
@@ -3505,7 +3642,7 @@ def main():
     for key in RETIRED:
         user.pop(key, None)
     convert_favorites(user)
-    for key in ("favoriteTypes", "favoriteOrder", "favoriteFilter"):
+    for key in ("favoriteTypes", "favoriteOrder", "favoriteTop", "favoriteFilter"):
         try:
             user.update(validate({key: user[key]}) if key in user else {})
         except (ValueError, TypeError):
@@ -3541,6 +3678,13 @@ def main():
             devices.save()
             user.update(shared)
             moved[new] = user[new]
+    favorites, favorite_videos = (Favorites(args.config.with_name(x)) for x in ("favorites.json", "favorite-videos.json"))
+    kept = user.get("favoriteKept")
+    if not isinstance(kept, list) or len(set(map(str, kept))) != MOST_TYPES or not all(x in FAVORITE_TYPES for x in kept):
+        kept = keep_types(user.get("favoriteTypes", DEFAULTS["favoriteTypes"]), favorites.counts() + favorite_videos.counts())
+        if user:  # a new one has nothing to remember yet
+            moved["favoriteKept"] = kept
+    user["favoriteKept"] = kept
     if moved:
         temp = args.config.with_suffix(".tmp")
         temp.write_text(json.dumps(user, indent=2))
@@ -3554,17 +3698,24 @@ def main():
         if not isinstance(user.get(key, ""), str):
             print(f"Ignoring {key} in the config, which must be a name")
             del user[key]
+    looks, user["favoriteLooks"] = user.get("favoriteLooks"), {}
+    for kind, look in looks.items() if isinstance(looks, dict) else ():
+        try:
+            if kind in kept:
+                user["favoriteLooks"][kind] = check_look(look)
+        except ValueError as error:
+            print(f"Ignoring the look of {kind} in the config: {error}")
     settings = {**DEFAULTS, **user, **FIXED}
     arrange_types(settings)
     cache = Cache(args.cache, settings["cacheLimit"])
     trash = Trash(args.deleted, args.config.with_name("deleted.json"))
     library = Library(folders, args.sources, rescan_interval(settings), settings["sourcesOff"],
                       settings["sourcesHidden"], settings["defaultSource"], trash,
-                      Favorites(args.config.with_name("favorites.json")))
+                      favorites)
     videos = Videos(args.videos, rescan_interval(settings), settings["videoSourcesOff"],
                     settings["videoSourcesHidden"], settings["defaultVideoSource"], library,
-                    Favorites(args.config.with_name("favorite-videos.json")))
-    library.types = videos.types = tuple(settings["favoriteTypes"])
+                    favorite_videos)
+    use_types(settings, library, videos)
     library.dates = videos.dates = Dates(args.cache)
     library.order = videos.order = settings["folderOrder"]
     token = os.environ.get("AUTH_TOKEN", "").strip()
