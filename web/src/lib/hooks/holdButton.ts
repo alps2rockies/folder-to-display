@@ -10,6 +10,8 @@ export interface Hold {
 	color?: string;
 	/** It opens a list, which comes sooner and without any color */
 	opens?: boolean;
+	/** With a mouse, holding it is an ordinary click */
+	notMouse?: boolean;
 	/** After the 2 seconds, while the button is still held down */
 	onhold: () => void;
 	/** What it is for, such as the id of a photo. The hold ends when this changes. */
@@ -31,9 +33,10 @@ export function holdButton(button: HTMLElement, hold: Hold | undefined) {
 	function onDown(event: PointerEvent) {
 		stop();
 		spoiled = held = false;
-		downAt = performance.now();
+		const ordinary = !!hold?.notMouse && event.pointerType === 'mouse';
+		downAt = ordinary ? Infinity : performance.now();
 		// Control and a click is a right click on a Mac. With Shift too, it turns the shield off.
-		if (!hold || event.button || !event.isPrimary || event.ctrlKey) return;
+		if (!hold || ordinary || event.button || !event.isPrimary || event.ctrlKey) return;
 		const { clientX: x, clientY: y } = event;
 		from = { id: event.pointerId, touch: event.pointerType === 'touch', x, y };
 		if (hold.color) {

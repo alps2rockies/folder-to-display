@@ -1,6 +1,6 @@
 import type { ClientSettingsDto } from '$lib/immichFrameApi';
 
-// All times are in seconds. The numbers for the grid are also in admin.html.
+// All times are in seconds.
 const FADE_LIMIT = 0.7; // a photo has faded in before it is replaced, which can be a little early
 const SLOWEST_FADE = 3;
 const FADE_CURVE = 0.3; // how quickly fades get shorter: 1.5 s at 10 photos every 10 seconds, 0.5 s at 500

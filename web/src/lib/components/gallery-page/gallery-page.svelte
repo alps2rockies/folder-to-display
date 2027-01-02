@@ -18,7 +18,7 @@
 	} from '@mdi/js';
 	import Mark from '../elements/mark.svelte';
 	import MarkMenu from './mark-menu.svelte';
-	import { HOLD_FOR_TYPES, favoriteType, favoriteTypes, markLabel, nextMark, isEverything } from '$lib/constants/favorites';
+	import { RIGHT_FOR_TYPES, favoriteType, favoriteTypes, markLabel, nextMark, isEverything } from '$lib/constants/favorites';
 	import Icon from '../elements/icon.svelte';
 	import { deleteVideo } from '$lib/hooks/deleteVideos';
 	import { canPlay, lengthText } from '$lib/constants/video';
@@ -36,7 +36,7 @@
 	import { configStore } from '$lib/stores/config.store';
 	import { saveSizes, setSize, sizeOf } from '$lib/stores/folderSizes';
 	import { keepZoomLevel, zoomLevel } from '$lib/stores/zoomLevels';
-	import { adminOpen, adminReturns, chosenFound, deletingMany, folderLineShown, folderQuestionOpen, folderWanted, galleryAmong, galleryAtTop, galleryBars, galleryOpen, markChanged, markChoice, holdingShield, photoDeleted, playingPhotos, removedPhotos, searchOpen, searchWanted, undoLineShown, videoPlaying, videosLeaving, videosOpen, viewedPhoto, viewedVideo, wheelTaken, thirdTwoFingerTap } from '$lib/stores/viewer.store';
+	import { adminOpen, adminReturns, chosenFound, deletingMany, folderLineShown, folderQuestionOpen, folderWanted, galleryAmong, galleryAtTop, galleryBars, galleryOpen, markChanged, markChoice, menuAt, holdingShield, photoDeleted, playingPhotos, removedPhotos, searchOpen, searchWanted, undoLineShown, videoPlaying, videosLeaving, videosOpen, viewedPhoto, viewedVideo, wheelTaken, thirdTwoFingerTap, type DeleteEntry } from '$lib/stores/viewer.store';
 	import { Thumbnails } from './thumbnails';
 
 	const IDLE_MS = 10 * 60000; // without any input, the slideshow goes on
@@ -522,7 +522,7 @@
 	const chosenVideos = $derived([...chosenItems.folders, ...chosenItems.photos].filter((x) => x.video).length);
 	// The server deletes photos and videos separately, and no folders of videos
 	const canDeleteChosen = $derived(!chosenVideos || (chosenVideos === chosenCount && !chosenItems.folders.length));
-	// Holding the symbol on a tile opens the list of types
+	// Holding the symbol on a tile with a finger opens the list of types
 	function chooseMarkOf(id: string, mark: string, video: boolean, isFolder = false) {
 		const button = list.querySelector(`[data-cell="${CSS.escape(id)}"] .heart`);
 		if (!button) return;
@@ -534,6 +534,42 @@
 			video,
 			onchoose: (type) => (isFolder ? setMark([id], [], type) : setMark([], [id], type))
 		};
+	}
+
+	// A right click on a tile opens it too, with what its trash can does. Only for that tile, also if others are selected.
+	let menuFor = $state('');
+	$effect(() => {
+		const at = $menuAt;
+		if (at && !viewing) untrack(() => openMenu(at));
+	});
+	$effect(() => {
+		if (!$markChoice) menuFor = '';
+	});
+
+	function openMenu(at: DOMRect) {
+		$menuAt = undefined;
+		const id = document.elementFromPoint(at.x, at.y)?.closest<HTMLElement>('#gallery [data-menu]')?.dataset.cell;
+		const inside = folders.find((x) => x.id === id);
+		const photo = inside ? undefined : folder.photos.find((x) => x.id === id);
+		const item = inside ?? photo;
+		if (!id || !item || trashed.has(id) || $markChoice) return;
+		const video = !!item.video;
+		const deletes: DeleteEntry[] = [];
+		if (deletable && inside && !video) deletes.push({ text: 'Delete folder', action: () => ask([inside], []) });
+		else if (deletable && photo && video) deletes.push({ text: 'Delete video', action: () => deleteOneVideo(id) });
+		else if (deletable && photo) {
+			deletes.push({ text: 'Delete photo', action: () => deletePhoto(id) }, { text: 'Delete folder', action: () => askFolderOf(id, photo.where) });
+		}
+		$markChoice = {
+			at,
+			heldOn: 'picture',
+			mark: item.mark,
+			photo: inside ? undefined : id,
+			video,
+			onchoose: (type) => (inside ? setMark([id], [], type) : setMark([], [id], type)),
+			deletes
+		};
+		menuFor = id;
 	}
 
 	let marking = $state(false); // the list of types is open
@@ -729,9 +765,9 @@
 		}
 	}
 
-	async function deletePhoto(event: MouseEvent, id: string) {
+	async function deletePhoto(id: string, event?: MouseEvent) {
 		// The second click of a double click would delete the photo that has moved here
-		if (event.detail > 1 || deletingPhoto || performance.now() - settledAt < SETTLE_MS) return;
+		if ((event && event.detail > 1) || deletingPhoto || performance.now() - settledAt < SETTLE_MS) return;
 		deletingPhoto = id;
 		trashed = new Set([...trashed, id]);
 		const shrunk = new Promise((resolve) => window.setTimeout(resolve, TRASH_MS));
@@ -749,8 +785,8 @@
 		}
 	}
 
-	function deleteOneVideo(event: MouseEvent, id: string) {
-		if (event.detail > 1 || performance.now() - settledAt < SETTLE_MS) return; // see above
+	function deleteOneVideo(id: string, event?: MouseEvent) {
+		if ((event && event.detail > 1) || performance.now() - settledAt < SETTLE_MS) return; // see above
 		deleteVideo(id);
 	}
 
@@ -1282,7 +1318,7 @@
 			{/if}
 			{#each folderTiles as { index, x, y, tile } (folders[index].id)}
 				{@const { id, name, count, cover, mark, where, source, video, whole } = folders[index]}
-				<div class="cell" data-cell={id} data-hold class:leaving={gone.has(id)} class:trashed={trashed.has(id)} style="left: {x}px; top: {y}px; width: {tile}px; height: {tile}px;">
+				<div class="cell" data-cell={id} data-menu={whole ? undefined : ''} data-hold class:menu={menuFor === id} class:leaving={gone.has(id)} class:trashed={trashed.has(id)} style="left: {x}px; top: {y}px; width: {tile}px; height: {tile}px;">
 				<button
 					type="button"
 					class="tile"
@@ -1312,8 +1348,8 @@
 						class:given={justMarked.has(id)}
 						data-bar
 						aria-label={markLabel(mark, $configStore, name)}
-						title="{markLabel(mark, $configStore)}. {HOLD_FOR_TYPES}"
-						use:holdButton={{ opens: true, onhold: () => chooseMarkOf(id, mark, !!video, true), of: id }}
+						title="{markLabel(mark, $configStore)}. {RIGHT_FOR_TYPES}"
+						use:holdButton={{ opens: true, notMouse: true, onhold: () => chooseMarkOf(id, mark, !!video, true), of: id }}
 						onmousedown={keepFocus}
 						onclick={() => setMark([id], [], nextMark(mark, $configStore))}
 					>
@@ -1337,7 +1373,7 @@
 			{/each}
 			{#each photoTiles as { index, x, y, tile } (folder.photos[index].id)}
 				{@const { id, name, mark, where, video } = folder.photos[index]}
-				<div class="cell" data-cell={id} data-hold class:leaving={gone.has(id)} class:trashed={trashed.has(id) || (video && $videosLeaving.has(id))} style="left: {x}px; top: {y}px; width: {tile}px; height: {tile}px;">
+				<div class="cell" data-cell={id} data-menu data-hold class:menu={menuFor === id} class:leaving={gone.has(id)} class:trashed={trashed.has(id) || (video && $videosLeaving.has(id))} style="left: {x}px; top: {y}px; width: {tile}px; height: {tile}px;">
 				<div
 					class="tile"
 					role="button"
@@ -1367,9 +1403,9 @@
 					class:given={justMarked.has(id)}
 					data-bar
 					aria-label={markLabel(mark, $configStore, name)}
-					title="{markLabel(mark, $configStore)}. {HOLD_FOR_TYPES}"
+					title="{markLabel(mark, $configStore)}. {RIGHT_FOR_TYPES}"
 					onmousedown={keepFocus}
-					use:holdButton={{ opens: true, onhold: () => chooseMarkOf(id, mark, !!video), of: id }}
+					use:holdButton={{ opens: true, notMouse: true, onhold: () => chooseMarkOf(id, mark, !!video), of: id }}
 					onclick={() => setMark([], [id], nextMark(mark, $configStore))}
 				>
 					<Mark {mark} size="1.1rem" given={justMarked.has(id)} splash={justMarked.size === 1} />
@@ -1383,7 +1419,7 @@
 						aria-label="Delete {name}"
 						title={video ? 'Delete this video' : 'Delete this photo. Hold for 2 seconds to delete its folder.'}
 						onmousedown={keepFocus}
-						onclick={(event) => (video ? deleteOneVideo(event, id) : deletePhoto(event, id))}
+						onclick={(event) => (video ? deleteOneVideo(id, event) : deletePhoto(id, event))}
 					>
 						<Icon path={mdiTrashCanOutline} size="1.1rem" ariaHidden />
 					</button>
@@ -1467,7 +1503,7 @@
 	</header>
 	{#if notice || unread || caching}
 		<p id="gallery-notice" role="status" class:for-path={crowded} style={crowded ? `right: ${taken}rem` : ''}>
-			<span>{notice || (unread ? `Reading dates… ${unread.toLocaleString()} left` : '') || (isNarrow ? 'Creating image cache' : 'Creating image cache - performance may be affected')}</span>
+			<span>{notice || (unread ? `Reading dates… ${unread.toLocaleString()} left` : '') || 'Caching files'}</span>
 		</p>
 	{/if}
 	<div class="zoom" class:away={!zoomShown} data-bar>
@@ -1824,6 +1860,16 @@
 	#gallery-list .heart.given {
 		display: grid;
 		opacity: 1;
+	}
+	/* The one that the list of the right click is for */
+	.cell.menu::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		outline: 2px solid #fff;
+		outline-offset: -2px;
+		box-shadow: inset 0 0 0 3px rgb(0 0 0 / 70%);
 	}
 	/* The splash goes over the tiles beside it */
 	.cell:has(.given) {

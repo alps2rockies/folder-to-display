@@ -22,24 +22,27 @@
   .swatches { display: flex; flex-wrap: wrap; gap: .4rem; }
   .swatches button { width: 1.8rem; height: 1.8rem; padding: 0; border: 1px solid #888; border-radius: .4rem; cursor: pointer; }
   .swatches button[aria-pressed=true] { outline: 3px solid var(--accent); outline-offset: 1px; }
-  .field:has(> .types) { flex-wrap: wrap; gap: .3rem; }
-  .field:has(> .types) > span:first-child { width: 100%; }
   .types { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0 .5rem; width: 100%; font-weight: 400; }
   .types label { justify-content: flex-start; gap: .5rem; min-height: 1.75rem; margin: .2rem 0; }
   .field[hidden] { display: none; }
   .types.ordered { display: block; }
+  .field:has(> .types) { display: block; margin: 0; }
   /* Types in use are numbered, in two columns where they fit. The others are below, without arrows. */
-  .in-use { columns: 2 17rem; column-gap: 1.25rem; counter-reset: place; }
+  .in-use { columns: 2 25rem; column-gap: 1.25rem; counter-reset: place; }
   .in-use .type { break-inside: avoid; padding: .1rem 0; }
   .in-use .type label { margin: 0; }
   .in-use .type label::after { counter-increment: place; content: counter(place); order: -1; opacity: .6; min-width: .7rem; }
   .types.unused { margin-top: .5rem; grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr)); gap: 0 1.25rem; }
   .unused .type button { display: none; }
+  .unused .type { padding: .1rem 0; }
   .unused:empty { display: none; }
   .type { display: flex; align-items: center; gap: .4rem; }
   .type label { flex: 1; gap: .5rem; min-width: 0; }
   .type button { width: 2.25rem; height: 1.9rem; padding: 0; touch-action: manipulation; }
   .types label[hidden], .type[hidden] { display: none; }
+  .type .top { flex: none; gap: .35rem; }
+  .in-use .type .top::after { content: none; }
+  .unused .type .top { display: none; }
   .type .edit { width: auto; padding: 0 .5rem; }
   #category-marks[hidden] { display: none; }
   .unused .type .edit { display: block; }
@@ -49,23 +52,10 @@
   /* Checkboxes side by side, each in front of its text */
   .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1rem; }
   .pair .field { flex-direction: row-reverse; justify-content: flex-end; gap: .75rem; }
-  /* Zoom, Pan and Fill */
-  .in-row { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin: .6rem 0; }
-  .in-row .hint { width: 100%; margin: 0; }
-  .in-row .field:has(:disabled) { opacity: .5; }
-  .in-row .field { flex-direction: row-reverse; justify-content: flex-end; gap: .75rem; margin: 0; }
-  /* The main sliders: "Text: value" with the full width below for the slider */
-  .stacked { flex-wrap: wrap; justify-content: flex-start; gap: .3rem; }
-  .stacked > span:first-child::after { content: ":"; }
-  .stacked output { margin: 0; }
-  .stacked input:not([type=checkbox]) { width: 100%; flex: none; margin: 0; }
-  .steps { display: flex; align-items: center; gap: .75rem; width: 100%; }
-  .stacked .steps input { flex: 1; min-width: 0; }
-  .steps button { flex: none; width: 2.25rem; height: 2.25rem; padding: 0; touch-action: manipulation; }
   input[type=range] { touch-action: pan-y; }
   /* Large enough for a finger. The same is in web/src/lib/components/elements/quick-settings.svelte */
   @media (pointer: coarse) {
-    .steps button, .type button { width: 2.75rem; height: 2.75rem; }
+    .type button { width: 2.75rem; height: 2.75rem; }
     input[type=range] { appearance: none; height: 2.75rem; padding: 0; background: linear-gradient(#8889, #8889) center / 100% .35rem no-repeat; }
     input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--accent); }
     input[type=range]::-moz-range-thumb { width: 1.75rem; height: 1.75rem; border: 0; border-radius: 50%; background: var(--accent); }
@@ -125,6 +115,21 @@
   #message { margin: 0; }
   /* Always in view, because it can be about something further up */
   #message:not(:empty) { position: sticky; bottom: 0; padding: .6rem 0; background: Canvas; }
+  /* The name of a category has a line of its own there */
+  @media (max-width: 34rem) {
+    .in-use .type { flex-wrap: wrap; justify-content: flex-end; padding: .25rem 0; }
+    .in-use .type > label:first-child { flex: 1 0 100%; }
+    .in-use .type .top { min-height: 1.9rem; margin-right: .5rem; }
+  }
+  /* On touch screens, Save is always at the bottom */
+  #save-bar { display: none; }
+  @media (pointer: coarse) {
+    #save-top, .keys { display: none; }
+    #save-bar { display: block; position: fixed; z-index: 1; inset: auto 0 0; padding: .6rem max(16px, env(safe-area-inset-right)) calc(.6rem + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: Canvas; border-top: 1px solid #8886; }
+    #save-bar button { display: block; width: 100%; max-width: 32rem; min-height: 2.75rem; margin: auto; font-weight: 600; }
+    body.signed-in { padding-bottom: calc(4.2rem + env(safe-area-inset-bottom)); }
+    .signed-in #message:not(:empty) { bottom: calc(3.95rem + env(safe-area-inset-bottom)); }
+  }
 </style>
 <form id="login">
   <label>Admin password <input type="password" id="password" required autocomplete="current-password"></label>
@@ -140,7 +145,7 @@
         <span class="grow">These settings are the same on all screens.</span>
         <button type="button" id="theme"></button>
       </div>
-      <p class="hint">Each browser remembers how far it was zoomed in. Changing the layout, the grid size or the picture size of the Picture Wall here applies to all of them, until they are zoomed again.</p>
+      <p class="hint">Layout, colors, transitions and the like are in the quick settings, in the menu at the top right of the slideshow, the folders and the Picture Wall.</p>
       <div id="start" hidden>
         <label>Start from the settings of <select id="start-from"></select></label>
         <p class="hint" id="start-hint"></p>
@@ -149,7 +154,7 @@
           <button type="button" id="start-keep">Keep the current settings</button>
         </div>
       </div>
-      <div class="buttons">
+      <div class="buttons" id="save-top">
         <button>Save</button>
       </div>
     </fieldset>
@@ -199,13 +204,28 @@
         <button type="button" data-action="clear-cache">Clean cache</button>
         <span id="cache-used"></span>
       </div>
+      <div class="with-text">
+        <button type="button" id="prefill">Pre-fill cache now</button>
+        <span id="prefill-info" class="hint" role="status"></span>
+      </div>
+      <label class="field"><span>Copies to make</span>
+        <select id="prefill-copies"><option value="large">Small and large</option><option value="small">Small only</option></select></label>
+      <p class="hint" id="prefill-space"></p>
+      <label class="field"><span>Pre-fill schedule</span>
+        <select id="prefill-mode"><option value="off">Off</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label>
+      <label class="field"><span>Pre-fill on</span>
+        <select id="prefill-day"><option value="monday">Monday</option><option value="tuesday">Tuesday</option><option value="wednesday">Wednesday</option><option value="thursday">Thursday</option><option value="friday">Friday</option><option value="saturday">Saturday</option><option value="sunday">Sunday</option></select></label>
+      <label class="field"><span>Pre-fill at</span>
+        <input type="time" id="prefill-at" required></label>
+      <p class="hint" id="next-prefill"></p>
     </fieldset>
     <div class="buttons" id="actions">
       <button type="button" id="open">Back to Media</button>
       <button type="button" id="logout">Sign out</button>
       <button type="button" id="logout-all">Sign out all</button>
-      <p class="hint">These save your changes first. Ctrl+S saves at any time.</p>
+      <p class="hint">These save your changes first.<span class="keys"> Ctrl+S saves at any time.</span></p>
     </div>
+    <div id="save-bar"><button>Save</button></div>
   </form>
 </div>
 <p id="message" role="status"></p>
@@ -239,9 +259,6 @@
   </form>
 </dialog>
 <script>
-const SHAPES = { "9:16": 9 / 16, "2:3": 2 / 3, "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1, "5:4": 5 / 4, "4:3": 4 / 3,
-  "3:2": 3 / 2, "16:9": 16 / 9 };
-
 function duration(seconds) {
   if (seconds < 60) return `${Math.round(seconds * 10) / 10}\u00a0s`;
   const [size, unit] = seconds <= 3600 ? [60, "min"] : [3600, "h"];
@@ -273,57 +290,6 @@ function accentOn(name, background) {
   return onDark ? "#ffffff" : "#000000";
 }
 
-// How many photos the chosen grid shows on a 16:9 screen. It is an estimate if photos can take two frames.
-function photoCount(gridSize = read(inputs.gridSize)) {
-  const [width, height] = [1920, 1080];
-  // The same numbers as in web/src/lib/constants/grid.ts
-  const ratio = SHAPES[read(inputs.gridShape)];
-  const side = Math.max(Math.max(width, height) / gridSize, Math.sqrt((width * height) / 288));
-  const columns = Math.max(1, Math.round(width / (side * Math.sqrt(ratio))));
-  const rows = Math.max(1, Math.round(height / (side / Math.sqrt(ratio))));
-  const about = read(inputs.gridWideCells) && ((ratio < 1 && columns > 1) || (ratio > 1 && rows > 1));
-  return { photos: Math.max(1, Math.round((columns * rows) / (about ? 1.5 : 1))), about };
-}
-
-function photoCountText(gridSize) {
-  if (!data) return "";
-  const { photos, about } = photoCount(gridSize);
-  return `${about ? "about " : ""}${photos} ${photos === 1 ? "photo" : "photos"} on a 16:9 screen`;
-}
-
-// What the timing settings lead to: the same numbers as in web/src/lib/constants/timing.ts
-function timing() {
-  const { photos } = photoCount();
-  const speed = Math.min(read(inputs.gridSpeed), photos * 30);
-  return { speed, fade: Math.min(3 * speed ** -0.3, (photos * 10 / speed) * 0.7) };
-}
-
-function speedText(chosen) {
-  if (!data) return "";
-  const { speed, fade } = timing();
-  return `${speed < chosen ? "at most " : ""}${speed}, ${duration(fade)} transition`;
-}
-
-function fadeText(chosen) {
-  const limit = read(inputs.photoTime) * 0.7;
-  return duration(chosen) + (chosen > limit ? `, limited to ${duration(limit)}` : "");
-}
-
-const BACKGROUNDS = {
-  blur: ["Blur", "radial-gradient(circle at 30% 30%, #f9a8d4, transparent 60%), radial-gradient(circle at 75% 70%, #60a5fa, #6d28d9)"],
-  black: ["Black", "#000000"], offblack: ["Off black", "#141414"], darkgrey: ["Dark grey", "#333333"],
-  grey: ["Grey", "#808080"], lightgrey: ["Light grey", "#d3d3d3"], white: ["White", "#ffffff"],
-};
-const ACCENTS = {
-  blue: ["Blue", "hsl(215 80% 50%)"], teal: ["Teal", "hsl(178 60% 48%)"], green: ["Green", "hsl(143 51% 50%)"],
-  yellow: ["Yellow", "hsl(48 95% 55%)"], orange: ["Orange", "hsl(28 91% 57%)"], red: ["Red", "hsl(4 85% 60%)"],
-  pink: ["Pink", "hsl(330 87% 69%)"], purple: ["Purple", "hsl(275 65% 50%)"],
-  lightgrey: ["Light grey", "#d3d3d3"], darkgrey: ["Dark grey", "#545454"],
-  contrast: ["White", "#ffffff"], // black in day mode, see showAccent
-};
-// Every number up to 20, then larger steps: the same as in web/src/lib/constants/timing.ts
-const SPEEDS = [];
-for (let x = 1; x <= 500; x += x < 20 ? 1 : x < 40 ? 2 : x < 100 ? 5 : x < 200 ? 10 : 20) SPEEDS.push(x);
 // The ids of the types of favorites that there ever were, as in server.py. The server says which of them
 // there are and how they look, in data.categories.
 const FAVORITE_TYPES = ["favorite", "architecture", "animals", "events", "food", "jewelry", "landscape", "macro", "party", "portraits",
@@ -331,47 +297,10 @@ const FAVORITE_TYPES = ["favorite", "architecture", "animals", "events", "food",
 const MOST_TOP = 4;
 const categoryOf = (id) => data?.categories.find((x) => x.id === id);
 const GROUPS = {
-  Layout: [
-    ["layout", "Layout", [["single", "Single"], ["splitview", "Split view"],
-      ["tripleview", "Triple view"], ["quadview", "Quad view"], ["grid", "Grid"]]],
-  ],
-  Grid: [
-    ["gridSize", "Grid size", "range", { min: 1, max: 22, show: photoCountText, buttons: true }],
-    ["gridSpeed", "Photos every 10 s", "range", { choices: SPEEDS, show: speedText, buttons: true }],
-    ["gridShape", "Frame shape", "range", { choices: Object.keys(SHAPES),
-      show: (shape) => (SHAPES[shape] === 1 ? "Square" : `${SHAPES[shape] < 1 ? "Tall" : "Wide"} ${shape}`) }],
-    ["gridWideCells", "2-Up (photos can take two frames)", "checkbox"],
-  ],
-  "Other layouts": [
-    ["photoTime", "Time each photo stays", "range", { choices: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20,
-      25, 30, 40, 50, 60, 90, 120, 180, 300, 600, 900, 1800, 3600], show: duration }],
-    ["fadeTime", "Animation length", "range", { max: 5, step: 0.1, show: fadeText }],
-  ],
-  "Picture Wall": [
-    ["wallSize", "Picture size", "range", { choices: [10, 12, 14, 17, 20, 24, 28, 34, 40, 48, 56, 68, 80, 95, 110, 135, 160,
-      190, 225, 270, 320, 380, 450, 535, 640, 760, 900, 1075, 1280, 1500], show: (size) => `${size} px` }],
-    ["wallVideos", "Include videos", "checkbox"],
-    ["wallMotion", "Ken Burns (moves slowly by itself)", "checkbox"],
-  ],
-  "All layouts": [
-    ["transition", "Transition", [["fade", "Fade"], ["crossfade", "Crossfade"], ["slide", "Slide"],
-      ["flip", "Flip"], ["scale", "Scale in"], ["random", "Random"]]],
-    ["background", "Background", "swatches", BACKGROUNDS],
-    ["accent", "Accent color", "swatches", ACCENTS],
-    ["borderSize", "Border size", "range", { max: 40 }],
-    ["imageFill", "Fill", "checkbox"],
-    ["keepTop", "Keep top (Fill crops less at the top)", "checkbox"],
-    ["kenBurns", "Ken Burns (moves slowly)", "checkbox"],
-  ],
   Favorites: [
     ["favoriteOrder", "Order of the categories", "order"], // changed with the arrows in the list below
     ["favoriteTypes", "Categories in use, in order", "types"],
-    ["favoriteTop", "Top categories for clicking (up to 4)", "types"],
-    ["favoriteFilter", "Show only, on screens that haven't chosen it themselves (nothing ticked shows everything)", "types"],
-  ],
-  Folders: [
-    ["folderOrder", "Order of photos and videos", [["name", "File name"], ["newest", "Date, newest first"], ["oldest", "Date, oldest first"]]],
-    ["groupBySource", "Group folders by source, with headings", "checkbox"],
+    ["favoriteTop", "Top categories", "order"], // with the boxes in the list above
   ],
   "When the app opens": [
     ["openIn", "Open the app in", [["slideshow", "Slideshow"], ["gallery", "Photo Folders"], ["videos", "Video Folders"], ["wall", "Picture Wall"]]],
@@ -413,7 +342,6 @@ function chromeSettingRow() {
   return row;
 }
 const inputs = {};
-const sections = {};
 const labels = {};
 
 // Sets up a slider, over numbers or over a list of choices, and returns the text beside it
@@ -438,37 +366,6 @@ function slider(input, { min = 0, max, step = 1, choices, show = String }) {
   return output;
 }
 
-// A slider with − and + beside it, for one step at a time
-function withButtons(input, text) {
-  const button = (sign, label, find) => {
-    const button = Object.assign(document.createElement("button"), { type: "button", textContent: sign });
-    button.setAttribute("aria-label", `${text}: ${label}`);
-    // The next position from the exact value, which can be between two of them
-    const next = () => {
-      const now = read(input);
-      return Array.from({ length: input.max - input.min + 1 }, (_, i) => i + Number(input.min))
-        [find]((x) => (sign === "+" ? valueAt(input, x) > now : valueAt(input, x) < now));
-    };
-    button.onclick = () => {
-      input.value = next();
-      input.dispatchEvent(new Event("input"));
-    };
-    button.update = () => (button.disabled = next() === undefined);
-    return button;
-  };
-  const less = button("−", "less", "findLast");
-  const more = button("+", "more", "find");
-  const show = input.oninput;
-  input.oninput = () => {
-    show();
-    less.update();
-    more.update();
-  };
-  const row = Object.assign(document.createElement("span"), { className: "steps" });
-  row.append(less, input, more);
-  return row;
-}
-
 function iconOf(path, color = "currentColor") {
   const [svg, line] = ["svg", "path"].map((x) => document.createElementNS("http://www.w3.org/2000/svg", x));
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -481,90 +378,91 @@ function iconOf(path, color = "currentColor") {
 
 // A list of types of favorites, which its hidden input keeps as text with commas
 const listOf = (input) => input.value.split(",").filter(Boolean);
+// The top ones that are in use. The others don't count, and the server drops them.
+const topInUse = () => listOf(inputs.favoriteTop).filter((x) => listOf(inputs.favoriteTypes).includes(x));
 
-function typeBoxes(input, key, text) {
+// All categories. Those in use come first, each with a box for the top ones, and arrows for the order.
+function typeBoxes(input, text) {
   input.isList = true;
-  const ordered = key === "favoriteTypes"; // with arrows
-  const row = Object.assign(document.createElement("span"), { className: ordered ? "types ordered" : "types" });
+  const row = Object.assign(document.createElement("div"), { className: "types ordered" });
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", text);
   const inUse = Object.assign(document.createElement("div"), { className: "in-use" });
   const unused = Object.assign(document.createElement("div"), { className: "types unused" });
-  if (ordered) row.append(inUse, unused);
+  row.append(inUse, unused);
+  const save = (target, values) => {
+    target.value = listOf(inputs.favoriteOrder).filter((x) => values.includes(x)).join();
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+  };
   const boxes = FAVORITE_TYPES.map((value) => {
     const label = document.createElement("label");
     const name = document.createElement("span"), symbol = document.createElement("span");
     symbol.className = "symbol";
     const box = Object.assign(document.createElement("input"), { type: "checkbox", value });
     box.onchange = () => {
-      if (ordered && box.checked) { // a new one goes last
+      if (box.checked) { // a new one goes last
         const order = listOf(inputs.favoriteOrder).filter((x) => x !== value);
         const last = Math.max(...listOf(input).map((x) => order.indexOf(x)));
         order.splice(last + 1, 0, value);
         inputs.favoriteOrder.value = order.join();
       }
-      const checked = boxes.filter((x) => x.checked && !(key === "favoriteTop" && x.row.hidden)).map((x) => x.value);
-      input.value = listOf(inputs.favoriteOrder).filter((x) => checked.includes(x)).join();
-      input.dispatchEvent(new Event("input"));
+      save(input, boxes.filter((x) => x.checked).map((x) => x.value));
     };
     label.append(box, symbol, name);
-    box.row = label;
+    const topLabel = Object.assign(document.createElement("label"), { className: "top", title: "A click on the symbol goes through the top ones" });
+    box.top = Object.assign(document.createElement("input"), { type: "checkbox" });
+    box.top.onchange = () => save(inputs.favoriteTop, box.top.checked ? [...topInUse(), value] : topInUse().filter((x) => x !== value));
+    topLabel.append(box.top, "Top");
+    box.row = Object.assign(document.createElement("div"), { className: "type" });
     box.show = (category) => {
       name.textContent = category.name;
       symbol.replaceChildren(iconOf(category.icon, category.colors[0]));
-      if (!ordered) return;
       for (const [i, arrow] of box.arrows.entries()) arrow.setAttribute("aria-label", `Move ${category.name} ${i ? "down" : "up"}`);
       box.edit.setAttribute("aria-label", `Edit ${category.name}`);
+      box.top.setAttribute("aria-label", `Top: ${category.name}`);
     };
-    if (ordered) {
-      box.row = Object.assign(document.createElement("div"), { className: "type" });
-      const arrow = (sign, direction, step) => {
-        const button = Object.assign(document.createElement("button"), { type: "button", textContent: sign, title: `Move ${direction}` });
-        button.onclick = () => {
-          const order = listOf(inputs.favoriteOrder);
-          // Trades places with the next one in use, past those that aren't
-          const used = order.filter((x) => listOf(input).includes(x));
-          const other = used[used.indexOf(value) + step];
-          const [at, to] = [order.indexOf(value), order.indexOf(other)];
-          [order[at], order[to]] = [order[to], order[at]];
-          inputs.favoriteOrder.value = order.join();
-          inputs.favoriteOrder.dispatchEvent(new Event("input"));
-          // Moving the row takes the focus away
-          (button.disabled ? box.arrows.find((x) => x !== button) : button).focus();
-        };
-        return button;
+    const arrow = (sign, direction, step) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: sign, title: `Move ${direction}` });
+      button.onclick = () => {
+        const order = listOf(inputs.favoriteOrder);
+        // Trades places with the next one in use, past those that aren't
+        const used = order.filter((x) => listOf(input).includes(x));
+        const other = used[used.indexOf(value) + step];
+        const [at, to] = [order.indexOf(value), order.indexOf(other)];
+        [order[at], order[to]] = [order[to], order[at]];
+        inputs.favoriteOrder.value = order.join();
+        inputs.favoriteOrder.dispatchEvent(new Event("input"));
+        // Moving the row takes the focus away
+        (button.disabled ? box.arrows.find((x) => x !== button) : button).focus();
       };
-      box.arrows = [arrow("↑", "up", -1), arrow("↓", "down", 1)];
-      box.edit = Object.assign(document.createElement("button"), { type: "button", className: "edit", textContent: "Edit" });
-      box.edit.onclick = () => editCategory(value);
-      box.row.append(label, box.edit, ...box.arrows);
-    }
-    row.append(box.row);
+      return button;
+    };
+    box.arrows = [arrow("↑", "up", -1), arrow("↓", "down", 1)];
+    box.edit = Object.assign(document.createElement("button"), { type: "button", className: "edit", textContent: "Edit" });
+    box.edit.onclick = () => editCategory(value);
+    box.row.append(label, topLabel, box.edit, ...box.arrows);
     return box;
   });
   input.oninput = () => {
-    const chosen = listOf(input);
+    const chosen = listOf(input), top = topInUse();
     const order = listOf(inputs.favoriteOrder);
     boxes.sort((a, b) => order.indexOf(a.value) - order.indexOf(b.value));
-    if (ordered) {
-      const used = boxes.filter((box) => chosen.includes(box.value));
-      const others = boxes.filter((box) => !used.includes(box)).sort((a, b) => FAVORITE_TYPES.indexOf(a.value) - FAVORITE_TYPES.indexOf(b.value));
-      const focused = document.activeElement;
-      inUse.replaceChildren(...used.map((box) => box.row));
-      unused.replaceChildren(...others.map((box) => box.row));
-      if (row.contains(focused)) focused.focus({ preventScroll: true }); // moving the rows takes the focus away
-      for (const [i, box] of used.entries()) [box.arrows[0].disabled, box.arrows[1].disabled] = [i === 0, i === used.length - 1];
-    } else if (boxes.some((box, i) => box.row !== row.children[i])) row.append(...boxes.map((box) => box.row));
-    const inUseNow = listOf(inputs.favoriteTypes), top = chosen.filter((x) => inUseNow.includes(x)).length;
+    const used = boxes.filter((box) => chosen.includes(box.value));
+    const others = boxes.filter((box) => !used.includes(box)).sort((a, b) => FAVORITE_TYPES.indexOf(a.value) - FAVORITE_TYPES.indexOf(b.value));
+    const focused = document.activeElement;
+    inUse.replaceChildren(...used.map((box) => box.row));
+    unused.replaceChildren(...others.map((box) => box.row));
+    if (row.contains(focused)) focused.focus({ preventScroll: true }); // moving the rows takes the focus away
+    for (const [i, box] of used.entries()) [box.arrows[0].disabled, box.arrows[1].disabled] = [i === 0, i === used.length - 1];
     for (const box of boxes) {
       const category = categoryOf(box.value);
       box.checked = chosen.includes(box.value);
-      box.row.hidden = !category || (!ordered && !inUseNow.includes(box.value));
+      box.row.hidden = !category;
       if (category) box.show(category);
-      if (ordered) box.disabled = box.checked && chosen.length === 1;
-      else if (key === "favoriteTop") box.disabled = box.checked ? top === 1 : top >= MOST_TOP;
+      box.disabled = box.checked && chosen.length === 1;
+      box.top.checked = top.includes(box.value);
+      box.top.disabled = box.top.checked ? top.length === 1 : top.length >= MOST_TOP;
     }
-    if (ordered) for (const other of ["favoriteTop", "favoriteFilter"]) inputs[other]?.oninput?.();
   };
   return row;
 }
@@ -574,15 +472,15 @@ for (const [title, fields] of Object.entries(GROUPS)) {
   set.append(Object.assign(document.createElement("legend"), { textContent: title }));
   const box = Object.assign(document.createElement("div"), { className: "fields" });
   set.append(box);
-  for (const [key, text, type, range] of fields) {
-    // A label would pass clicks beside the buttons on to the first one
-    const label = document.createElement(["swatches", "types"].includes(type) || range?.buttons ? "div" : "label");
-    label.className = ["gridSpeed", "photoTime", "fadeTime", "gridSize"].includes(key) ? "field stacked" : "field";
+  for (const [key, text, type] of fields) {
+    // A label would pass clicks beside the boxes on to the first one
+    const label = document.createElement(type === "types" ? "div" : "label");
+    label.className = "field";
     let input;
     if (Array.isArray(type)) {
       input = document.createElement("select");
       for (const [value, name] of type) input.add(new Option(name, value));
-    } else if (["swatches", "types", "order"].includes(type)) {
+    } else if (["types", "order"].includes(type)) {
       input = Object.assign(document.createElement("input"), { type: "hidden" });
     } else {
       input = Object.assign(document.createElement("input"), { type });
@@ -590,43 +488,18 @@ for (const [title, fields] of Object.entries(GROUPS)) {
     inputs[key] = input;
     labels[key] = label;
     label.append(Object.assign(document.createElement("span"), { textContent: text }));
-    if (type === "range") label.append(slider(input, range));
-    if (type === "swatches") {
-      const output = document.createElement("output");
-      const row = Object.assign(document.createElement("span"), { className: "swatches" });
-      for (const [value, [name, look]] of Object.entries(range)) {
-        const button = Object.assign(document.createElement("button"), { type: "button", title: name });
-        button.setAttribute("aria-label", `${text}: ${name}`);
-        button.style.background = look;
-        button.onclick = () => {
-          input.value = value;
-          input.dispatchEvent(new Event("input"));
-        };
-        button.dataset.value = value;
-        row.append(button);
-      }
-      input.oninput = () => {
-        output.value = range[input.value]?.[0] || "";
-        for (const button of row.children) {
-          button.setAttribute("aria-pressed", button.dataset.value === input.value);
-        }
-      };
-      label.append(output, row);
-    }
-    if (type === "types") label.append(typeBoxes(input, key, text));
+    if (type === "types") label.append(typeBoxes(input, text));
     if (type === "order") {
       input.isList = label.hidden = true;
       input.oninput = () => inputs.favoriteTypes?.oninput?.();
     }
-    if (range?.buttons) input.setAttribute("aria-label", text);
-    label.append(range?.buttons ? withButtons(input, text) : input);
+    label.append(input);
     box.append(label);
   }
   $("fields").append(set);
-  sections[title] = set;
   if (title === "Favorites") {
     set.append(Object.assign(document.createElement("p"), { className: "hint", textContent:
-      "Clicking a photo's symbol goes through the top categories and then removes the mark. Holding it offers all. Photos keep the categories you turn off. Show only is for each screen, in its filter menu." }),
+      "Clicking a photo's symbol goes through the ones marked Top, up to 4, and then removes the mark. Holding it offers all. Photos keep the categories you turn off." }),
       Object.assign(document.createElement("p"), { className: "hint", id: "dropped", hidden: true }));
   }
   if (title === "Phones and tablets") {
@@ -636,12 +509,6 @@ for (const [title, fields] of Object.entries(GROUPS)) {
     if (isAndroid) set.append(chromeSettingRow());
   }
 }
-
-const moving = Object.assign(document.createElement("div"), { className: "in-row" });
-labels.imageFill.before(moving);
-moving.append(labels.imageFill, labels.keepTop, labels.kenBurns);
-const movingHint = Object.assign(document.createElement("p"), { id: "moving-hint", className: "hint", textContent: "Ken Burns is off at grid size 17 and up" });
-moving.append(movingHint);
 
 inputs.cacheLimit = $("cache-limit");
 labels.cacheLimit = $("cache-limit").parentElement;
@@ -664,42 +531,27 @@ labels.rescanMode = $("rescan-mode").parentElement;
 inputs.rescanAt = $("rescan-at");
 labels.rescanAt = $("rescan-at").parentElement;
 for (const key of ["rescanMode", "rescanSeconds", "rescanAt"]) inputs[key].addEventListener("input", showNextCheck);
-
-// Some settings change how others look
-for (const key of ["gridShape", "gridWideCells"]) {
-  inputs[key].addEventListener("input", () => inputs.gridSize.oninput());
+for (const [key, id] of Object.entries({ prefillCopies: "prefill-copies", prefillMode: "prefill-mode", prefillDay: "prefill-day", prefillAt: "prefill-at" })) {
+  inputs[key] = $(id);
+  labels[key] = $(id).parentElement;
+  inputs[key].addEventListener("input", showPrefill);
 }
-for (const key of ["photoTime", "gridSize", "gridShape", "gridWideCells"]) {
-  inputs[key].addEventListener("input", showTiming);
-}
-inputs.accent.addEventListener("input", showAccent);
-inputs.layout.addEventListener("input", showLayout);
-inputs.gridSize.addEventListener("input", showMoving);
-inputs.imageFill.addEventListener("input", showMoving);
-inputs.transition.addEventListener("input", () => (inputs.transition.exact = undefined));
 
 function showAccent() {
   const day = document.documentElement.dataset.theme === "day";
-  ACCENTS.contrast = day ? ["Black", "#000000"] : ["White", "#ffffff"];
-  const [name, look] = ACCENTS.contrast;
-  const button = labels.accent.querySelector("[data-value=contrast]");
-  button.title = name;
-  button.setAttribute("aria-label", `Accent color: ${name}`);
-  button.style.background = look;
-  inputs.accent.oninput();
-  document.documentElement.style.setProperty("--accent", accentOn(read(inputs.accent), day ? "#ffffff" : "#171717"));
+  document.documentElement.style.setProperty("--accent", accentOn(data.settings.accent, day ? "#ffffff" : "#171717"));
 }
 
-function showTiming() {
-  for (const key of ["gridSpeed", "fadeTime"]) inputs[key].oninput();
-}
-
-// Ken Burns is too much for grids with many photos. The same limit is in web/src/lib/constants/grid.ts.
-function showMoving() {
-  const off = inputs.layout.value === "grid" && read(inputs.gridSize) > 16;
-  inputs.kenBurns.disabled = off;
-  inputs.keepTop.disabled = !inputs.imageFill.checked; // nothing is cropped without Fill
-  movingHint.hidden = !off;
+// The server's clock can be in another time zone, and the chosen times are in that one
+const serverNow = () => new Date(new Date(data.clock).getTime() + Date.now() - data.received);
+const dayText = (date, now) => (date.toDateString() === now.toDateString() ? "today" : date.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }));
+const timeText = (date) => date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+// The next time it is `at`, such as "03:00", on any day or on one of the week, 0 for Sunday
+function nextAt(at, now, weekday) {
+  const next = new Date(now);
+  next.setHours(...at.split(":"), 0, 0);
+  while (next <= now || (weekday !== undefined && next.getDay() !== weekday)) next.setDate(next.getDate() + 1);
+  return next;
 }
 
 function showNextCheck() {
@@ -708,41 +560,48 @@ function showNextCheck() {
   labels.rescanSeconds.hidden = isDaily;
   labels.rescanAt.hidden = !isDaily;
   if (!data) return;
-  const day = (date, now) => (date.toDateString() === now.toDateString() ? "today" : date.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }));
-  const time = (date) => date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   let text = "";
   if (isDaily && at.value) {
-    // The server's clock can be in another time zone, and the chosen time is in that one
-    const now = new Date(new Date(data.clock).getTime() + Date.now() - data.received);
-    const next = new Date(now);
-    next.setHours(...at.value.split(":"), 0, 0);
-    if (next <= now) next.setDate(next.getDate() + 1);
-    text = `Next check: ${day(next, now)} at ${time(next)}, by the server's clock. It shows ${time(now)} now.`;
+    const now = serverNow(), next = nextAt(at.value, now);
+    text = `Next check: ${dayText(next, now)} at ${timeText(next)}, by the server's clock. It shows ${timeText(now)} now.`;
   } else if (!isDaily && data.scanned) {
     const next = new Date((data.scanned + read(inputs.rescanSeconds)) * 1000);
-    text = next > new Date() ? `Next check: ${day(next, new Date())} at ${time(next)}, or when a screen is next open after that.`
+    text = next > new Date() ? `Next check: ${dayText(next, new Date())} at ${timeText(next)}, or when a screen is next open after that.`
       : "Next check: as soon as a screen is open.";
   }
   $("next-check").textContent = text;
 }
+
+const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+function showPrefill() {
+  const mode = inputs.prefillMode.value, at = inputs.prefillAt;
+  if (mode === "off" && !at.value) at.value = at.shown; // an emptied one can't be saved, and is hidden now
+  labels.prefillDay.hidden = mode !== "weekly";
+  labels.prefillAt.hidden = mode === "off";
+  if (!data) return;
+  const [from, to] = inputs.prefillCopies.value === "large" ? [0.4, 1] : [0.1, 0.2]; // MB for each photo
+  const all = (each) => Number(((data.photos * each) / 1000).toPrecision(1)).toLocaleString();
+  $("prefill-space").textContent = `${from === 0.4 ? "For the slideshow, large view, folders and grids." : "For folders and grids. The slideshow still makes its larger copies when it needs them."} `
+    + (data.photos * to < 1000 ? "Needs less than 1 GB for all photos." : `Needs roughly ${all(from)} to ${all(to)} GB for all photos.`);
+  let text = "";
+  if (mode !== "off" && at.value) {
+    const now = serverNow(), next = nextAt(at.value, now, mode === "weekly" ? DAYS.indexOf(inputs.prefillDay.value) : undefined);
+    text = `Next: ${dayText(next, now)} at ${timeText(next)}, by the server's clock. It shows ${timeText(now)} now.`;
+  }
+  $("next-prefill").textContent = text;
+}
 setInterval(() => {
-  if (data && !document.hidden && !$("panel").hidden) showNextCheck();
+  if (data && !document.hidden && !$("panel").hidden) {
+    showNextCheck();
+    showPrefill();
+  }
 }, 10000);
 
-function showLayout() {
-  showMoving();
-  const isGrid = inputs.layout.value === "grid";
-  sections.Grid.hidden = !isGrid;
-  sections["Other layouts"].hidden = isGrid;
-  // In the grid, Crossfade is the same as Fade. It shows as Fade there, and the setting is kept.
-  const { transition } = inputs;
-  const crossfade = transition.querySelector("[value=crossfade]");
-  const chosen = read(transition);
-  crossfade.hidden = crossfade.disabled = isGrid;
-  transition.exact = isGrid && chosen === "crossfade" ? chosen : undefined;
-  transition.value = transition.exact ? "fade" : chosen;
-}
-const START_NAMES = { theme: "Day or Night mode", galleryNames: "Names in folders", gallerySize: "Photo size in folders", wallSize: "Picture size of the Picture Wall", wallMotion: "Ken Burns of the Picture Wall" }; // those without a field here, or with a short name
+// Those of the earlier settings of a screen that have no field here
+const START_NAMES = { theme: "Day or Night mode", layout: "Layout", gridSize: "Grid size", gridSpeed: "Photos every 10 s", gridShape: "Frame shape", gridWideCells: "2-Up",
+  photoTime: "Time each photo stays", fadeTime: "Animation length", transition: "Transition", background: "Background", accent: "Accent color", borderSize: "Border size",
+  imageFill: "Fill", keepTop: "Keep top", kenBurns: "Ken Burns", folderOrder: "Order in folders", groupBySource: "Group by source", galleryNames: "Names in folders",
+  gallerySize: "Photo size in folders", wallSize: "Picture size of the Picture Wall", wallVideos: "Videos on the Picture Wall", wallMotion: "Ken Burns of the Picture Wall" };
 
 let data = null; // the server's last answer
 // The photo sources and the video sources. Not saved yet are `edits`, which are name: on or off, and `chosen`,
@@ -792,7 +651,10 @@ async function call(path, body) {
   const isFirst = $("panel").hidden;
   render();
   show(true);
-  if (isFirst) findSearch();
+  if (isFirst) {
+    findSearch();
+    findPrefill();
+  }
 }
 
 function read(input) {
@@ -821,7 +683,6 @@ function render() {
   // After all values are in place, because some texts depend on several
   for (const input of Object.values(inputs)) if (input.oninput) input.oninput();
   showMode(values.theme);
-  showLayout();
   const dropped = Object.entries(data.droppedMarks);
   $("dropped").hidden = !dropped.length;
   $("dropped").textContent = `There are 10 categories now. These marks from before don't show, but stay in the files: ${dropped.map(([name, count]) => `${name} (${count.toLocaleString()})`).join(", ")}.`;
@@ -874,6 +735,7 @@ const isOn = (kind) => ({ name, on }) => kind.edits[name] ?? on;
 
 function showSources() {
   showNextCheck();
+  showPrefill();
   $("info").textContent = `${data.photos.toLocaleString()} photos, ` + (data.looking ? "still looking for more"
     : `last scanned ${new Date(data.scanned * 1000).toLocaleString()}`);
   $("problem").textContent = data.problem;
@@ -974,7 +836,7 @@ async function run(path, body, done) {
 // For buttons that act at once: keeps other edits that have not been saved yet, or only those of some settings
 async function runKeepingEdits(path, body, done, keys = Object.keys(inputs)) {
   const edits = keys.map((key) => inputs[key]).filter((input) => read(input) !== input.shown)
-    .map((input) => [input, input.type === "checkbox" ? input.checked : input === inputs.transition ? read(input) : input.value]);
+    .map((input) => [input, input.type === "checkbox" ? input.checked : input.value]);
   const before = KINDS.map(({ edits, chosen }) => ({ edits, chosen }));
   const worked = await run(path, body, done);
   KINDS.forEach((kind, i) => Object.assign(kind, before[i]));
@@ -984,8 +846,6 @@ async function runKeepingEdits(path, body, done, keys = Object.keys(inputs)) {
     input[input.type === "checkbox" ? "checked" : "value"] = value;
     if (input.oninput) input.oninput();
   }
-  showAccent();
-  showLayout();
   return worked;
 }
 
@@ -1161,6 +1021,55 @@ async function findSearch() {
     if (job.running && !searching) followSearch(job);
   } catch { /* the page has said why */ }
 }
+
+// Filling the cache goes on in the server too. It is the same kind of job as the indexing of folders.
+let filling; // the last answer about it, while it runs
+let prefillTimer;
+function showFilling({ running, looking, stop, total, done, failed, reason, ended }) {
+  const count = (number) => number.toLocaleString();
+  $("prefill").textContent = !running ? "Pre-fill cache now" : "Stop";
+  $("prefill-info").textContent = running ? (stop ? "Stopping…" : looking ? "Looking for new photos…" : `${count(done + failed)} of ${count(total)}`)
+    : `${done + failed >= total ? `All done, ${count(done)} ready` : `Stopped at ${count(done + failed)} of ${count(total)}`}${failed ? `, ${count(failed)} failed` : ""}, `
+      + `${new Date(ended * 1000).toLocaleString()}.${reason ? ` ${reason}.` : ""}`;
+}
+
+async function findPrefill() {
+  clearTimeout(prefillTimer);
+  let wait = 15000; // a scheduled one can start while the page is open
+  try {
+    if (session && !document.hidden && !$("panel").hidden) {
+      const job = await (await askDeleted("job?kind=index")).json();
+      if (job.prefill) showFilling(job);
+      else if (filling) { // the server was started again
+        $("prefill").textContent = "Pre-fill cache now";
+        $("prefill-info").textContent = "Stopped, because the server was started again.";
+      }
+      if (filling && !job.running) {
+        data.cache = (await (await askDeleted("settings")).json()).cache;
+        showCache();
+      }
+      filling = job.prefill && job.running ? job : undefined;
+    }
+    if (filling) wait = 1000;
+  } catch { /* try again next time */ }
+  clearTimeout(prefillTimer);
+  prefillTimer = setTimeout(findPrefill, wait);
+}
+$("prefill").onclick = async () => {
+  $("message").textContent = "";
+  try {
+    if (filling) {
+      await askDeleted("job/stop", { id: filling.id });
+      $("prefill-info").textContent = "Stopping…";
+    } else {
+      filling = await (await askDeleted("prefill", { large: inputs.prefillCopies.value === "large" })).json();
+      showFilling(filling);
+    }
+    findPrefill();
+  } catch (error) {
+    $("message").textContent = error instanceof TypeError ? "No connection to the server." : error.message;
+  }
+};
 
 // The deleted media, to put back
 function showDeletedCount() {

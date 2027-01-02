@@ -5,14 +5,14 @@
 import type { ClientSettingsDto } from '$lib/immichFrameApi';
 
 const KEY = 'zoomLevels';
-// Those that begin with a setting, which is the same on all screens. `from` is what that was at the time:
-// once it is changed on the admin page, it counts again.
+// Those that begin with a setting, which is the same on all screens. `from` is what that was at the time, and
+// `set` how often it had been set for all screens: once that is done again, the setting counts.
 const WITH_SETTING = ['layout', 'gridSize', 'wallSize'] as const;
 export type ZoomSettings = Pick<ClientSettingsDto, (typeof WITH_SETTING)[number]>;
 type Value = string | number;
 
 interface Levels {
-	settings?: Partial<Record<keyof ZoomSettings, { value: Value; from: Value }>>;
+	settings?: Partial<Record<keyof ZoomSettings, { value: Value; from: Value; set?: number }>>;
 	folderView?: number; // the longer side of a picture in pixels, when a whole folder shows
 	results?: number; // tiles along the longer side of the window, for what a search has found
 }
@@ -44,7 +44,7 @@ export function withZoom(shared: ClientSettingsDto): ClientSettingsDto {
 	const own = read().settings ?? {};
 	const levels = WITH_SETTING.flatMap((key) => {
 		const level = own[key];
-		const fits = level && level.from === shared[key] && typeof level.value === typeof shared[key];
+		const fits = level && level.from === shared[key] && level.set === shared.zoomSet?.[key] && typeof level.value === typeof shared[key];
 		return fits ? [[key, level.value]] : [];
 	});
 	return { ...shared, ...Object.fromEntries(levels) };
@@ -55,7 +55,7 @@ export function keepZoom(changes: ZoomSettings, shared: ClientSettingsDto) {
 	const settings = { ...levels.settings };
 	for (const key of WITH_SETTING) {
 		const [value, from] = [changes[key], shared[key]];
-		if (value != null && from != null) settings[key] = { value, from };
+		if (value != null && from != null) settings[key] = { value, from, set: shared.zoomSet?.[key] };
 	}
 	write({ ...levels, settings });
 }

@@ -127,11 +127,12 @@ export interface DeleteEntry {
 }
 export const markChoice = writable<MarkChoice | undefined>(undefined);
 
-// The right button was pressed here in the slideshow or on the wall, and is still down
-export const rightPressedAt = writable<DOMRect | undefined>(undefined);
+// The right button was pressed here on a photo, a video or a folder. Whatever is there opens that list, and then clears this.
+// It can take a moment, because the server tells how it is marked.
+export const menuAt = writable<DOMRect | undefined>(undefined);
 
-// It is held here, also on a large photo or a video, which opens that list
-export const rightHeldAt = writable<DOMRect | undefined>(undefined);
+// That button is still down
+export const rightDown = writable(false);
 
 // A type was held in that list for the folder of this photo or video, which asks whether to mark it. Empty is for none.
 export const folderToMark = writable<{ photo: string; type: string; video: boolean } | undefined>(undefined);

@@ -4,10 +4,10 @@
 	import { favoriteType } from '$lib/constants/favorites';
 	import { configStore } from '$lib/stores/config.store';
 	import { deleteVideo } from '$lib/hooks/deleteVideos';
-	import { deleteProblem, markChanged, markChoice, photoDeleted, pictureHeld, removedPhotos, rightHeldAt, rightPressedAt, toSay, type ViewedPhoto } from '$lib/stores/viewer.store';
+	import { deleteProblem, galleryOpen, markChanged, markChoice, menuAt, photoDeleted, pictureHeld, removedPhotos, toSay, viewedPhoto, viewedVideo, type ViewedPhoto } from '$lib/stores/viewer.store';
 	import Question from '../gallery-page/question.svelte';
 
-	// Holding the right button on a photo of the slideshow or the wall opens the list of types for it, and for deleting it
+	// A right click on a photo of the slideshow or the wall opens the list of types for it, and for deleting it
 
 	interface Props {
 		photoAt: (x: number, y: number) => ViewedPhoto | undefined;
@@ -16,57 +16,43 @@
 
 	interface Known {
 		photo: ViewedPhoto;
-		mark: string;
 		name: string;
 		version: string;
-		canDelete: boolean;
 	}
-	let known: Known | undefined = $state.raw(); // of the photo that is held, as soon as the server has told
 	let asking: Known | undefined = $state.raw(); // whether to delete it
 	let deleting = $state(false);
 	const word = $derived(asking?.photo.video ? 'video' : 'photo');
 
 	$effect(() => {
-		const at = $rightPressedAt;
-		if (at) untrack(() => press(at.x, at.y));
+		const at = $menuAt;
+		if (at) untrack(() => press(at));
 	});
 
-	async function press(x: number, y: number) {
-		if (asking || $markChoice) return;
-		known = undefined;
-		const photo = document.getElementById('logo') ? undefined : photoAt(x, y);
+	async function press(at: DOMRect) {
+		if ($viewedPhoto || $viewedVideo || $galleryOpen) return; // those have their own
+		const photo = asking || $markChoice || document.getElementById('logo') ? undefined : photoAt(at.x, at.y);
+		if (!photo) return ($menuAt = undefined);
 		$pictureHeld = photo;
-		if (!photo) return;
 		try {
 			const [{ mark, name, version }, canDelete] = await Promise.all([api.getPhotoAround(photo.id, 'folder', photo.video), api.canDeletePhotos()]);
-			if ($pictureHeld === photo) known = { photo, mark, name, version, canDelete };
-		} catch (err) {
-			if ($pictureHeld === photo && $rightHeldAt) $toSay = (err as Error).message;
-		}
-	}
-
-	$effect(() => {
-		const at = $rightHeldAt;
-		const held = known;
-		if (!at || !held || held.photo !== $pictureHeld) return;
-		untrack(() => {
-			known = undefined; // once for each press
-			if ($markChoice || asking) return;
-			const { photo, mark, canDelete } = held;
+			if ($menuAt !== at) return; // something else was pressed meanwhile
 			$markChoice = {
 				at,
 				heldOn: 'picture',
 				mark,
 				video: !!photo.video,
 				onchoose: (type) => setMark(photo, type),
-				deletes: canDelete ? [{ text: photo.video ? 'Delete video' : 'Delete photo', action: () => (asking = held) }] : []
+				deletes: canDelete ? [{ text: photo.video ? 'Delete video' : 'Delete photo', action: () => (asking = { photo, name, version }) }] : []
 			};
-		});
-	});
+		} catch (err) {
+			if ($menuAt === at) $toSay = (err as Error).message;
+		}
+		if ($menuAt === at) $menuAt = undefined;
+	}
 
 	// The slideshow and the wall go on
 	$effect(() => {
-		if (!$rightPressedAt && !$markChoice && !asking) $pictureHeld = undefined;
+		if (!$menuAt && !$markChoice && !asking) $pictureHeld = undefined;
 	});
 
 	async function setMark({ id, video }: ViewedPhoto, type: string) {

@@ -38,6 +38,7 @@
 		'gallerySize',
 		'galleryNames',
 		'wallSize',
+		'zoomSet',
 		'wallVideos',
 		'wallMotion',
 		'hasVideos',

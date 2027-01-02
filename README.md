@@ -165,7 +165,7 @@ admin page, so sign out on shared screens. "Sign out all", or a new `ADMIN_PASSW
 | `/shield` | The app with [the shield](#the-shield) on. It stays on for that screen until you turn it off |
 | `/admin` | The [admin page](#admin-page) |
 | `/duplicates` | The [duplicates](#find-duplicates) that were found. Only for browsers that are signed in at the admin page |
-| `/?authsecret=YOUR_TOKEN&client=kitchen` | A screen with a fixed name. Use it for kiosks that clear their storage, so that they keep their shield and "Show only". How far they were zoomed is lost then |
+| `/?authsecret=YOUR_TOKEN&client=kitchen` | A screen with a fixed name. Use it for kiosks that clear their storage, so that they keep their shield. How far they were zoomed is lost then |
 
 Each other browser counts as a screen of its own.
 
@@ -202,10 +202,10 @@ The app can't change your files unless you set this up. It then moves what you d
 
 - **An open photo or video:** press Delete or the trash can at the top right. There is no question, and the next one of the folder follows.
   The picture crumples into a paper ball and flies into the trash can. Devices that can't draw that, or are too slow, show it shrink into the trash can.
-- **With the right mouse button or a finger,** on an open photo or video: hold it still anywhere on the picture for a moment, move to **Delete photo** or **Delete video** in the list and let go.
+- **With a right click or a finger,** on an open photo or video: right click anywhere on the picture, or hold a finger still on it for a moment. Choose **Delete photo** or **Delete video** in the list. See [the right-click menu](#the-right-click-menu).
   For the folder of a photo, there is **Delete folder** with a mouse. With a finger, hold **Delete photo** for 2 seconds: it fills with red, and letting go while it fills deletes nothing.
   Only the folder asks first. The entries are below the categories of [favorites](#favorites), or above them when the list opens above the mouse or your finger. You can also lift your finger first and then tap an entry.
-- **In the slideshow and on the Picture Wall:** hold the right mouse button on a photo or a video, move to **Delete photo** or **Delete video** and let go. It always asks first, and there is nothing for
+- **In the slideshow and on the Picture Wall:** right click a photo or a video and choose **Delete photo** or **Delete video**. It always asks first, and there is nothing for
   whole folders there. Undo shows for 3 seconds after a photo.
 - **In the gallery:** press the trash can at the top right of a photo, video or folder. With a mouse, it shows when you point at the
   tile, and on a touch screen while the "i" is on.
@@ -300,7 +300,7 @@ this order. The one of the current mode is filled. The videos only have one if t
 | Pause and go on | Space, Up or Down. Outside the grid, also click in the middle | Swipe up or down. In the grid, hold one finger still for half a second |
 | Fewer or more photos | Scroll wheel, up for fewer, also with Ctrl. Pinch on a touchpad | Pinch, apart for fewer |
 | Open a photo | Click it (not in single view) | Tap it in the grid. In the split views, press and hold it |
-| Mark a photo as a [favorite](#favorites) or [delete it](#delete-photos-and-videos) | Hold the right button on it, move to an entry of the list and let go. The slideshow waits meanwhile, and the photo has an outline | Open it first |
+| Mark a photo as a [favorite](#favorites) or [delete it](#delete-photos-and-videos) | [Right click](#the-right-click-menu) it. The slideshow waits meanwhile, and the photo has an outline | Open it first |
 | Open the [filter menu](#filter-menu) | Magnifying glass at the top left, or Alt | Magnifying glass |
 | Open another [mode](#modes) or the quick settings | Buttons at the top right | The same |
 
@@ -331,18 +331,18 @@ Each browser remembers how far you zoomed, whether you pinch, scroll or use a sl
 
 | What | Starts with |
 | --- | --- |
-| Slideshow: the layout and the grid size | The ones on the [admin page](#admin-page) |
-| Picture Wall: the picture size | The one on the admin page |
+| Slideshow: the layout and the grid size | The ones for all screens |
+| Picture Wall: the picture size | The one for all screens |
 | Each folder in Photo Folders and Video Folders | The size of the folder above it, or `gallerySize` |
 | Search results, one size for all searches | Tiles of up to 165 pixels |
 | All photos of a folder, opened from a large photo, one size for all folders | Pictures of 60 pixels, or larger if they all fit |
 
-- Changing the layout, grid size or picture size on the admin page applies to all screens again, until you zoom there.
+- **Use on all screens** in the [quick settings](#quick-settings) gives all screens the layout and grid size, or the picture size of the Picture Wall, that you see now. Other open screens follow within about a minute, until someone zooms there. It needs no admin password.
 - Clearing the data of the browser goes back to the start. Zooming into a single photo isn't remembered.
 
 ### Filter menu
 
-The magnifying glass at the top left sets what this screen shows. A dot on it means that a filter is on where you are.
+The magnifying glass at the top left sets what shows. Only the shield is for this screen, and the rest is for all screens. A dot on it means that a filter is on where you are.
 
 - **Search:** the box is ready to type in as soon as the menu opens. From the third character on, a list shows up to 7 names for each of Photo Folders, Video Folders, Photos and Videos, while what is on screen goes on. Without typing, the menu closes after 30 seconds.
   - **A photo or video** opens over what is on screen. Closing it goes back there, however far you went with the arrows or how often you searched again: the slideshow goes on, a photo comes back, and a video goes on at the same second.
@@ -354,9 +354,9 @@ The magnifying glass at the top left sets what this screen shows. A dot on it me
   - With the shield on, it only looks in the default photo source and the default video source. Each heading shows up to 5,000, and a message says how many there are.
   - The arrows of an open photo go through the photos that were found, and those of a video through the videos. You can mark both together, but not delete them together.
 - **The button left of the search box** is [the shield](#the-shield), which only shows the default source. It is red while it is off.
-- **Show only** has a switch for each category of [favorites](#favorites) that something in the sources of this screen has, in the slideshow, on the Picture Wall and in the photo and video folders. **Everything Marked** (**Everything Marked in Folder** in the photo and video folders) turns on all categories at once. See [Filter by category](#filter-by-category).
+- **Show only** has a switch for each category of [favorites](#favorites) that something in the sources of this screen has. It is one choice for all screens, so what you turn on at a phone also shows on a TV within about a minute. It counts in the slideshow, on the Picture Wall and in the photo and video folders. **Everything Marked** (**Everything Marked in Folder** in the photo and video folders) turns on all categories at once. See [Filter by category](#filter-by-category).
 - **Include videos** mixes the videos into the [Picture Wall](#picture-wall). It is for all screens. The switch is there on the wall, if there are [video folders](#photo-and-video-folders) to show.
-- **Sources** opens a list with a switch for each photo and video source that is on at the [admin page](#admin-page). Like "Include videos", these are for all screens, without the admin password. "Show only" and the shield are for this screen.
+- **Sources** opens a list with a switch for each photo and video source that is on at the [admin page](#admin-page). Like "Include videos" and "Show only", these are for all screens, without the admin password.
   - A source that is off leaves the slideshow, the Picture Wall, the folders, the search and "Show only": at once on this screen, and within about a minute on others. An open photo or video of it closes.
   - At least one photo source stays on. If the only one left on here is turned off at the admin page or removed from the container, the other photo sources show again.
   - With the shield on, or with nothing to choose from, the section isn't there. The shield shows the default source even if it is off here.
@@ -375,9 +375,19 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 
 - The first two taps with two fingers also do what they always do, such as closing a large photo or going up a folder. Turning on the shield goes back to the top folder anyway. In the grid and on the wall, they open nothing. With one finger, the first tap opens a photo there, and the third one closes it.
 - The button in the filter menu does both, and so does the one on the opening picture. A double click on the opening picture turns it on, and so does the address `/shield`.
-- In the slideshow and on the Picture Wall, holding the right button opens a list instead. Letting go without moving the mouse closes it. A single right click does nothing there, or closes an open photo or video, and then a second one turns on the shield.
+- The first of two right clicks opens [the right-click menu](#the-right-click-menu) for a moment, and the second one closes it, and also an open photo or video.
 - The presses must come within half a second of each other. A shield flashes when it turns on, and a ring fills while you turn it off.
-- With only one photo source, counting those that are turned off, there is no shield. While none is marked as Default, right click and the back button work as usual in the browser.
+- With only one photo source, counting those that are turned off, there is no shield. While none is marked as Default, the back button works as usual in the browser, and so does a right click where there is no photo, video or folder in the gallery.
+
+### The right-click menu
+
+With a mouse, a right click on a photo or video opens a list at the mouse: in the slideshow, on the Picture Wall, in the gallery, and anywhere on an open photo or video. In the gallery, folders have it too.
+It has the categories of [favorites](#favorites), None, and what you may [delete](#delete-photos-and-videos).
+
+- **Choose at once:** keep the right button down, move to an entry and let go. Letting go beside the list closes it.
+- **Or click:** after a right click, the list stays open. Click an entry, or click beside it or press Escape to close it. After 30 seconds without input, it closes by itself. A right click on something else opens the list there.
+- In the gallery, it is only for the tile that you clicked, also if others are selected.
+- On a Mac, Control and a click does the same.
 
 ### Large view
 
@@ -387,10 +397,10 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 | Zoom, up to 8 times | Ctrl and scroll wheel, and without Ctrl once zoomed in, then drag | Pinch, or double tap a spot, then drag |
 | See all photos of the folder | Symbol with the small squares at the top | The same |
 | Back to all photos of the folder, for a photo that was chosen there | Click the photo | Tap the photo |
-| Close | X, click, right click, Escape, or four clicks of the wheel out with Ctrl | Tap beside the photo, or tap it for the buttons and press X. Tap with two fingers, or pinch together at normal size |
-| Mark as a [favorite](#favorites) | Symbol at the top. Or hold the right button anywhere, move to a category and let go | Symbol at the top. Or hold a finger still on the photo for half a second, then move to a category and let go, or lift it and tap one |
+| Close | X, click, Escape, or four clicks of the wheel out with Ctrl | Tap beside the photo, or tap it for the buttons and press X. Tap with two fingers, or pinch together at normal size |
+| Mark as a [favorite](#favorites) | Symbol at the top. Or [right click](#the-right-click-menu) anywhere | Symbol at the top. Or hold a finger still on the photo for half a second, then move to a category and let go, or lift it and tap one |
 | Show the photo's folder and the one above it | "i" at the top, or I. They also show while you hold the right button | "i" at the bottom right |
-| [Delete](#delete-photos-and-videos) | Trash can, or Delete. Or hold the right button anywhere, and let go on Delete photo or Delete folder | Trash can. Or hold a finger on the photo, and choose Delete photo. Hold that for 2 seconds for its folder |
+| [Delete](#delete-photos-and-videos) | Trash can, or Delete. Or [right click](#the-right-click-menu) anywhere, and choose Delete photo or Delete folder | Trash can. Or hold a finger on the photo, and choose Delete photo. Hold that for 2 seconds for its folder |
 | Film strip, once it is on | Move the mouse to the bottom, then scroll with the wheel and click a photo | Shows with the buttons. Swipe it and tap a photo |
 
 - **Play,** in the middle, goes through the same photos and starts over at the end. Hold it for half a second to choose the transition (fade, slide,
@@ -427,8 +437,8 @@ screen says so. Of the videos, only the Default video source shows. Without one,
 
 #### Order by date
 
-Tick **Order by date** in the quick settings of Photo Folders or Video Folders, and choose **Newest first** or **Oldest first**. Unlike the other quick settings, it applies to all
-screens, and anyone at a screen can change it. Other open screens follow within about a minute. It is on the admin page too.
+Tick **Order by date** in the quick settings of Photo Folders or Video Folders, and choose **Newest first** or **Oldest first**. It applies to all
+screens, and anyone at a screen can change it. Other open screens follow within about a minute.
 
 - Photos are sorted by the date they were taken. Those without one, and all videos, use the date of the file. Folders stay first, by name.
 - It also goes for favorites, search results, the arrows and film strip of a large photo, and the view of its whole folder. If a list is too long to show completely, only what is listed is sorted.
@@ -438,7 +448,7 @@ screens, and anyone at a screen can change it. Other open screens follow within 
 #### Group by source
 
 Tick **Group by source** in the quick settings of Photo Folders or Video Folders, below Order by date. The top then has a heading for each source, with its folders
-by name below it. Photos that are directly in a source come last, in one list. Like Order by date, it applies to all screens, and it is on the admin page too.
+by name below it. Photos that are directly in a source come last, in one list. Like Order by date, it applies to all screens.
 Nothing changes inside folders, in search results, in the list of everything marked in all folders, or if only one source is on.
 
 #### Select several
@@ -467,7 +477,7 @@ each time, with the same sources, shield and filter. The wall has no end: after 
 | Move | Drag, arrow keys, or two fingers on a touchpad | Drag with one finger |
 | Change the size, 10 to 1500 pixels | Scroll wheel, + and -, or the slider at the bottom right | Pinch, or the slider while the buttons show |
 | Open a photo | Click it | Tap it, or press and hold it |
-| Mark a photo or video as a [favorite](#favorites) or [delete it](#delete-photos-and-videos) | Hold the right button on it, move to an entry of the list and let go. The wall stands still meanwhile | Open it first |
+| Mark a photo or video as a [favorite](#favorites) or [delete it](#delete-photos-and-videos) | [Right click](#the-right-click-menu) it. The wall stands still meanwhile | Open it first |
 
 - On a touch screen, the buttons show after a tap along the top edge, after moving the wall or changing its size, and after closing a photo.
 - The size is that of the longer side of each frame. Each browser remembers it.
@@ -504,10 +514,10 @@ close the video. In a browser that doesn't offer this to pages, the button is hi
 | Up, Down | Volume |
 | M | Sound off or on |
 | I, or hold the right mouse button | Name of the file |
-| Hold the right mouse button, or a finger still on the video | Opens the list of [favorite](#favorites) categories at the mouse, with Delete video. Move to one and let go. A finger can also lift and then tap one |
+| [Right click](#the-right-click-menu), or hold a finger still on the video | Opens the list of [favorite](#favorites) categories, with Delete video. A finger can move to one and let go, or lift and then tap one |
 | Page Up, Page Down | Previous or next video |
 | Delete | [Delete the video](#delete-photos-and-videos) |
-| Escape, right click, Back | Close |
+| Escape, Back | Close |
 
 **Which files play** depends on what is inside, because they are sent as they are. H.264 plays nearly everywhere. HEVC (H.265), which iPhones often record, plays in Safari,
 in Chrome on Mac and Android, and on Windows only with the right hardware. A video that this device can't play is grey with a crossed-out symbol. MKV and AVI files are not listed.
@@ -524,10 +534,9 @@ There you also choose which categories are in use, their order, and up to four *
 - **In the gallery,** press the symbol at the top left of a tile. Each press goes to the next top category, and after the last one to none.
   On something with another category, a press removes the mark.
 - **On an open photo or video,** press the symbol at the top. It works in the same way.
-- **All categories in a list:** hold the symbol for half a second, on an open photo or video or on a tile in the gallery. Choose a category, or None to
+- **All categories in a list:** hold the symbol for half a second, on an open photo or video. On a tile in the gallery, right click it, or hold the symbol with a finger. Choose a category, or None to
   remove the mark.
-- **Without a second click:** hold the symbol, move to a category and let go. With a mouse, on an open photo or video, you can hold the right button anywhere on the picture
-  instead, and in the slideshow and on the Picture Wall on a photo. On a touch screen, hold a finger still on an open photo or video. Letting go beside the list changes nothing.
+- **Without a second click:** hold the symbol, move to a category and let go. With a mouse, use [the right-click menu](#the-right-click-menu). On a touch screen, hold a finger still on an open photo or video. Letting go beside the list changes nothing.
 - **The folder of a photo or video:** in the list of an open photo or video or of a tile, hold a category for 2 seconds, or rest on it while you still hold the button. It fills with its color, and then asks whether to mark the folder as
   that. Hold None, or the category that the folder already is, to remove its mark. Undo shows for 10 seconds. The folder gets one mark, which counts for everything in it,
   also in folders inside and for what you add later. The photos keep marks of their own, and their symbols don't change. Letting go early or moving your finger does nothing.
@@ -547,7 +556,7 @@ Going back to an older version keeps the marks, but shows the original names and
 
 #### Filter by category
 
-Turn on categories in the [filter menu](#filter-menu) for one screen, or under "Show only" on the admin page for the screens that never chose any. With all of them off, everything shows.
+Turn on categories in the [filter menu](#filter-menu) for all screens. Others follow within about a minute. With all of them off, everything shows.
 
 - **The menu** only lists categories that at least one photo has, or in the video folders, one video. On a Picture Wall with videos, both count. Photos inside of marked folders count, and with the shield on, only the default source does.
   One that is on without a match is hidden and filters nothing, until something gets that mark. The list is up to date each time you open the menu. The admin page always lists all categories in use.
@@ -559,14 +568,15 @@ Turn on categories in the [filter menu](#filter-menu) for one screen, or under "
 
 ## Admin page
 
-![The admin page, with settings for photos, cache, layout and grid](docs/admin.png)
+![The admin page, with settings for photos, cache and favorites](docs/admin.png)
 
-The settings are the same on all screens. Only [the shield](#the-shield), "Show only" and [how far you zoomed](#zoom) are for each of them. The button at the top switches between Day, Night and Automatic mode.
+The settings are the same on all screens. Only [the shield](#the-shield) and [how far you zoomed](#zoom) are for each of them.
+Layout, colors, transitions, timing and the order in folders are in the [quick settings](#quick-settings), which show what applies to the page you are on. The button at the top switches between Day, Night and Automatic mode.
 
 **After an update from a version with settings for each screen,** all screens use the ones that were under "All screens". If a screen had its own, **Start from the settings of** offers
 them once, and "Keep the current settings" closes that. The earlier settings stay in `devices.json`.
 
-**To save,** press Save or Ctrl+S (Cmd+S on a Mac). Back to Media, Sign out and Sign out all save first too. If that fails,
+**To save,** press Save or Ctrl+S (Cmd+S on a Mac). On touch screens, Save is always at the bottom. Back to Media, Sign out and Sign out all save first too. If that fails,
 the page stays open and says why. Do the same again to go on without saving.
 
 **Back to Media** and the back button of the browser return to where you opened Settings: the same slideshow, or the same folder at the same place.
@@ -593,9 +603,16 @@ Also on this page:
 - **Photos processed at once:** more fills the cache faster, but uses more memory and processor.
 - **Max cache size:** when the cache is full, the copies shown longest ago are deleted first.
 - **Clean cache:** deletes all resized copies. They are made again when needed.
-- **Categories in use:** which [favorites](#favorites) there are, their order, names, icons and colors, and which ones a click goes through.
+- **Pre-fill cache now:** makes the copies of all photos and the pictures of all videos before they are needed, so that nothing has to be made while you look.
+  It looks for new photos first and skips copies that are there. It covers the sources that are on here, and the default ones.
+  - It goes on if you close the page. If the container restarts, the next run continues where it ended.
+  - It uses at most half of **Photos processed at once**, and stops when the cache is full, so it never pushes out other copies.
+  - **Copies to make:** "Small and large" is also for the slideshow, roughly 0.4 to 1 MB for each photo. "Small only" is for folders and grids, 0.1 to 0.2 MB.
+  - **Pre-fill schedule:** off, daily, or weekly on a day, at a time by the server's clock. If the server is off at that time, that run is skipped.
+    While [folders are being indexed](#index-folders), it waits until that is done.
+- **Categories in use:** which [favorites](#favorites) there are, their order, names, icons and colors, and up to four marked **Top**, which a click goes through.
 
-While a screen waits for new copies, "Creating image cache - performance may be affected" flashes there. This is
+While a screen waits for new copies, "Caching files" flashes there. This is
 normal the first time photos are shown.
 
 ## Updating
@@ -627,12 +644,12 @@ Edit > Repository, then Apply. To go back, change the end to `:latest`. Both use
 
 ## Settings reference
 
-The admin page is the easiest way to change settings. They are stored in `/config`:
+The quick settings and the admin page are the easiest way to change settings. They are stored in `/config`:
 
 | File | Contents |
 | --- | --- |
 | `config.json` | The shared settings, listed below. Restart the container after editing it by hand |
-| `devices.json` | The screens, with their shield and "Show only", and settings of their own from older versions |
+| `devices.json` | The screens, with their shield, and settings of their own from older versions |
 | `sessions.json` | Admin sign-ins, stored as hashes and not as passwords |
 | `deleted.json`, `deleted-together/` | The list of deleted media that can be put back |
 | `favorites.json` | The marked photos and folders |
@@ -685,7 +702,7 @@ The admin page is the easiest way to change settings. They are stored in `/confi
 | `favoriteTop` | `[]` | Up to four that a click on the symbol goes through, or the first four in use if empty |
 | `favoriteLooks` | `{}` | The names, icons and colors that were changed |
 | `favoriteKept` | | Which 10 categories there are. The app chooses them once |
-| `favoriteFilter` | `[]` | The categories that a screen [shows only](#filter-by-category), or everything if empty |
+| `favoriteFilter` | `[]` | The categories that all screens [show only](#filter-by-category), or everything if empty |
 
 ### Transitions
 
@@ -718,6 +735,10 @@ The admin page is the easiest way to change settings. They are stored in `/confi
 | `rescanMode` | `every` | When new photos are looked for: `every` uses `rescanSeconds`, and `daily` uses `rescanAt` |
 | `rescanSeconds` | `3600` | How often, 10 to 604800 seconds |
 | `rescanAt` | `03:00` | The time of day, from `00:00` to `23:59`, in the time zone of the container |
+| `prefillMode` | `off` | When the cache is filled by itself: `off`, `daily` or `weekly` |
+| `prefillDay` | `sunday` | The day for `weekly`, `monday` to `sunday` |
+| `prefillAt` | `04:00` | The time of day for both, in the time zone of the container |
+| `prefillCopies` | `large` | `large` makes small and large copies, and `small` only those for folders and grids |
 | `maxImageSize` | `2560` | Longest edge of a resized copy, 256 to 7680 pixels |
 | `photosProcessed` | `4` | Photos processed at once, 4 to 10 |
 | `sourcesOff` | `[]` | Names of the photo sources that are turned off, for example `["Travel Photos"]` |

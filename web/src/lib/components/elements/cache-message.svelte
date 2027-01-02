@@ -47,6 +47,6 @@
 		id="cache-message"
 		class="pointer-events-none fixed top-3 left-1/2 z-100 w-max max-w-[calc(100vw-8.5rem)] -translate-x-1/2 rounded-lg bg-frame-panel/45 px-3 py-1 text-center text-(length:--bar-text) [@media(hover:none)_and_(pointer:coarse)]:text-[0.74rem] text-frame-panel-text text-shadow-[0_0_3px_var(--panel-color)]"
 	>
-		Creating image cache - performance may be affected
+		Caching files
 	</p>
 {/if}

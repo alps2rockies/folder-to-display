@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { favoriteTypes } from '$lib/constants/favorites';
+	import { RIGHT_CLICK_MS } from '$lib/constants/taps';
 	import { configStore } from '$lib/stores/config.store';
-	import { folderToMark, markChoice, type DeleteEntry, type MarkChoice } from '$lib/stores/viewer.store';
+	import { folderToMark, markChoice, rightDown, type DeleteEntry, type MarkChoice } from '$lib/stores/viewer.store';
 	import MarkMenu from '../gallery-page/mark-menu.svelte';
 
-	// The list of types that holding the symbol for favorites, the right button or a finger on the picture opens. That is still held then: letting go
-	// on a type chooses it, and resting on one is for the folder.
+	// The list of types that holding the symbol for favorites or a finger on the picture opens, or pressing the right button. That is still held then: letting go
+	// on a type chooses it, and resting on one is for the folder. After a right click, it stays open for a click.
 
 	let { at, mark, photo, video, onchoose, heldOn, deletes = [] }: MarkChoice = $props();
 
@@ -69,7 +70,7 @@
 	function onEnd(event: MouseEvent) {
 		if (event.type === 'mouseup' && event.button !== (heldOn === 'picture' ? 2 : 0)) return;
 		if (event instanceof PointerEvent && !event.isPrimary) return;
-		const row = pointed;
+		const row = heldOn === 'picture' && performance.now() - openedAt < RIGHT_CLICK_MS ? undefined : pointed; // a click that moved a little
 		const rested = performance.now() - pointedAt > NO_CLICK_MS;
 		letGo();
 		endedAt = performance.now();
@@ -83,13 +84,14 @@
 		const onSymbol = x > at.left - NEAR && x < at.right + NEAR && y > at.top - NEAR && y < at.bottom + NEAR;
 		const target = under(event);
 		const inList = target !== dialog && dialog.contains(target);
-		// It stays for a click if the symbol was let go at once
-		if (heldOn === 'picture' || !(onSymbol || inList)) close();
+		// It stays for a click if the symbol or the right button was let go at once
+		if (!(onSymbol || inList)) close();
 	}
 
 	// Some browsers send a click after a long touch too, which must not close the list or press something in it
 	const CLICK_MS = 400;
 	let endedAt = -Infinity;
+	const openedAt = performance.now();
 	function onClickFirst(event: MouseEvent) {
 		if (heldOn === 'finger' && event.detail && performance.now() - endedAt < CLICK_MS) event.stopPropagation();
 	}
@@ -107,9 +109,20 @@
 		['touchmove', (event) => event.cancelable && event.preventDefault()] // or the gallery would scroll
 	] as [string, (event: Event) => void][];
 
+	// What is behind it waits, so a list that was left open closes by itself
+	const IDLE_MS = 30_000;
+	let idleTimer: number | undefined;
+	function waitIdle() {
+		window.clearTimeout(idleTimer);
+		if (heldOn === 'picture') idleTimer = window.setTimeout(close, IDLE_MS);
+	}
+
 	onMount(() => {
-		for (const [name, listener] of whileHeld) window.addEventListener(name, listener, { capture: true, passive: false });
+		const held = heldOn !== 'picture' || $rightDown; // or it was let go before the server told how it is marked
+		if (held) for (const [name, listener] of whileHeld) window.addEventListener(name, listener, { capture: true, passive: false });
+		if (heldOn === 'picture') waitIdle();
 		dialog.showModal();
+		if (heldOn === 'picture') dialog.focus(); // or the first entry would have a frame, as if it were chosen
 		const { offsetWidth: width, offsetHeight: height } = dialog;
 		const { innerWidth, innerHeight } = window;
 		// Below it, or above it if there is no room, or else beside it. It must not be on it, or letting go would choose something.
@@ -124,22 +137,27 @@
 		const wanted = !beside ? at.left + at.width / 2 - width / 2 : right + width + GAP <= innerWidth ? right : at.left - GAP - width;
 		const left = Math.max(GAP, Math.min(innerWidth - width - GAP, wanted));
 		place = `left: ${left}px; top: ${top}px`;
-		return letGo;
+		return () => {
+			letGo();
+			window.clearTimeout(idleTimer);
+		};
 	});
 </script>
 
-<svelte:window onresize={close} />
+<svelte:window onresize={close} onpointermove={waitIdle} onkeydown={waitIdle} />
 
 <!-- A click beside it only closes it -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
 	bind:this={dialog}
 	id="mark-choice"
+	tabindex="-1"
 	data-quick-settings
 	aria-label="Categories"
 	style={place}
 	onclickcapture={onClickFirst}
 	onclick={(event) => event.target === dialog && close()}
+	oncontextmenu={(event) => event.preventDefault()}
 	oncancel={(event) => {
 		event.preventDefault();
 		close();
@@ -167,6 +185,7 @@
 		max-height: calc(100dvh - 1rem);
 		overflow: visible;
 		border-radius: 0.75rem;
+		outline: none;
 		background: none;
 	}
 	dialog::backdrop {

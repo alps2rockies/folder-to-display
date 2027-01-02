@@ -31,7 +31,7 @@
 	import { configStore } from '$lib/stores/config.store';
 	import { authSecretStore, clientIdentifierStore, filmStripStore, playDelayStore, playKenBurnsStore, playTransitionStore } from '$lib/stores/persist.store';
 	import { shieldPending } from '$lib/stores/shield.store';
-	import { adminOpen, chosenAt, chosenFound, deleteProblem, deletingMany, fileWanted, folderQuestionOpen, folderViewOpen, galleryAmong, galleryOpen, markChanged, markChoice, menuButtonShown, namesHeld, playingPhotos, removedPhotos, rightHeldAt, searchOpen, stripLift, thirdTwoFingerTap, videoControls, videoPlace, videosLeaving, viewedPhoto, viewedVideo, wallOpen, wallPhotos, wheelTaken, type DeleteEntry, type Found, type HeldOn, type ViewedPhoto } from '$lib/stores/viewer.store';
+	import { adminOpen, chosenAt, chosenFound, deleteProblem, deletingMany, fileWanted, folderQuestionOpen, folderViewOpen, galleryAmong, galleryOpen, markChanged, markChoice, menuButtonShown, namesHeld, playingPhotos, removedPhotos, menuAt, searchOpen, stripLift, thirdTwoFingerTap, videoControls, videoPlace, videosLeaving, viewedPhoto, viewedVideo, wallOpen, wallPhotos, wheelTaken, type DeleteEntry, type Found, type HeldOn, type ViewedPhoto } from '$lib/stores/viewer.store';
 
 	const LONG_PRESS_MS = 500;
 	const TOP_STRIP = 3.5; // in rem, with the buttons of the slideshow and the wall
@@ -359,7 +359,7 @@
 		for (const copy of urls) copy.then((x) => x && x !== stays && window.setTimeout(() => URL.revokeObjectURL(x.url), 1000), () => {});
 	}
 
-	// A right click closes it from outside
+	// The shield closes it from outside, and so does a right click on all photos of its folder
 	$effect(() => {
 		if (!$viewedPhoto) untrack(close);
 	});
@@ -1035,7 +1035,7 @@
 		}
 	}
 
-	// Holding the symbol for favorites opens the list of types, and so does holding the right button anywhere
+	// Holding the symbol for favorites opens the list of types, and so does a right click anywhere
 	function chooseMark(at = document.getElementById('favorite-photo')?.getBoundingClientRect(), heldOn: HeldOn = 'symbol') {
 		const photo = $viewedPhoto;
 		if (!photo || !at || mark === undefined || busy || invisible || questionOpen) return;
@@ -1076,8 +1076,12 @@
 	}
 
 	$effect(() => {
-		const at = $rightHeldAt;
-		if (at) untrack(() => chooseMark(at, 'picture'));
+		const at = $menuAt;
+		if (!at || !$viewedPhoto || mark === undefined || busy) return; // it can still be loading
+		untrack(() => {
+			chooseMark(at, 'picture');
+			$menuAt = undefined;
+		});
 	});
 
 	async function deleteFolder(plan: string) {
@@ -1663,7 +1667,7 @@
 	// slideshow it pauses
 	const isHeld = (event: Event) => !!(event.target as Element | null)?.closest?.('[data-hold]');
 
-	// Only for a long press. In here, a right click opens the menu of the browser, as on any page.
+	// Only for a long press. For a right click, see the quick settings.
 	function onContextMenu(event: MouseEvent) {
 		if (press.type !== 'touch') return;
 		if ($viewedPhoto || $viewedVideo || isHeld(event)) return event.preventDefault();
