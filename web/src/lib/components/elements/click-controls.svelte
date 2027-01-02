@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { mdiChevronLeft, mdiChevronRight, mdiPause, mdiPlay } from '@mdi/js';
+	import { mdiChevronLeft, mdiChevronRight, mdiPause } from '@mdi/js';
 	import Icon from './icon.svelte';
 	import { isNear } from '$lib/constants/near';
+	import { playPhotos } from '$lib/constants/icons';
 	import { swipeOf, type Point } from '$lib/constants/swipe';
 	import { pauseShown } from '$lib/stores/viewer.store';
 
@@ -11,10 +12,8 @@
 		back: () => void;
 		pause: () => void;
 		paused: boolean;
-		/** Fingers only swipe there */
-		mouseOnly?: boolean;
 	}
-	let { next, back, pause, paused, mouseOnly = false }: Props = $props();
+	let { next, back, pause, paused }: Props = $props();
 
 	const HIDE_MS = 2000; // like the mouse pointer and the menu button
 
@@ -64,7 +63,7 @@
 	}
 
 	function onpointerup(event: PointerEvent) {
-		if (mouseOnly || event.pointerType !== 'touch' || inMenu(event)) return;
+		if (event.pointerType !== 'touch' || inMenu(event)) return;
 		show(swipeOf(pressedAt, event) && !menuIsOpen() ? undefined : 'all'); // see Swipes
 	}
 
@@ -120,5 +119,5 @@
 {/snippet}
 
 {@render control('left', 'Previous', mdiChevronLeft, back, 'left-0')}
-{@render control('middle', paused ? 'Play' : 'Pause', paused ? mdiPlay : mdiPause, pause, 'left-1/2 -translate-x-1/2')}
+{@render control('middle', paused ? 'Play' : 'Pause', paused ? playPhotos : mdiPause, pause, 'left-1/2 -translate-x-1/2')}
 {@render control('right', 'Next', mdiChevronRight, next, 'right-0')}

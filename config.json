@@ -8,6 +8,7 @@
   "gridShape": "4:3",
   "kenBurns": true,
   "imageFill": false,
+  "keepTop": true,
   "showAlbumName": false,
   "style": "none",
   "language": "en",

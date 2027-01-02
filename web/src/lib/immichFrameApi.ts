@@ -183,6 +183,7 @@ export type ClientSettingsDto = {
     weatherIconUrl?: string | null;
     kenBurns?: boolean;
     imageFill?: boolean;
+    keepTop?: boolean; // Fill crops less at the top than at the bottom
     playAudio?: boolean;
     gridSize?: number;
     gridShape?: string;
@@ -198,6 +199,7 @@ export type ClientSettingsDto = {
     wallVideos?: boolean;
     wallMotion?: boolean; // it moves slowly by itself
     favoritesFlat?: boolean;
+    folderOrder?: 'name' | 'newest' | 'oldest'; // how photos are sorted in folders, the same on all screens
     favoriteTypes?: string[]; // those in use, up to seven, in their order
     favoriteFilter?: string[]; // this screen shows only these types, or everything if empty
     favoritesVersion?: number; // changes with the favorites, if there is a filter
@@ -207,6 +209,8 @@ export type ClientSettingsDto = {
     tokenMissing?: boolean; // the server has no access token, so anyone can see the photos
     defaultSource?: string; // changes with the source, or empty if none is chosen
     defaultVideoSource?: string; // the same for videos
+    photoSources?: string; // changes with the sources that are on. Empty with the shield.
+    videoSources?: string; // the same for videos
     hasVideos?: boolean; // there are some for this screen
     layout?: string | null;
     language?: string | null;

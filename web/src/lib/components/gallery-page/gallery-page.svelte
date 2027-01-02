@@ -33,7 +33,7 @@
 	import { holdButton } from '$lib/hooks/holdButton';
 	import { configStore } from '$lib/stores/config.store';
 	import { saveSizes, setSize, sizeOf } from '$lib/stores/folderSizes';
-	import { adminOpen, adminReturns, chosenFound, deletingMany, folderLineShown, folderQuestionOpen, folderWanted, galleryAmong, galleryAtTop, galleryBars, galleryOpen, markChanged, markChoice, holdingShield, photoDeleted, playingPhotos, removedPhotos, searchOpen, searchWanted, undoLineShown, videoPlaying, videosLeaving, videosOpen, viewedPhoto, viewedVideo, wheelTaken } from '$lib/stores/viewer.store';
+	import { adminOpen, adminReturns, chosenFound, deletingMany, folderLineShown, folderQuestionOpen, folderWanted, galleryAmong, galleryAtTop, galleryBars, galleryOpen, markChanged, markChoice, holdingShield, photoDeleted, playingPhotos, removedPhotos, searchOpen, searchWanted, undoLineShown, videoPlaying, videosLeaving, videosOpen, viewedPhoto, viewedVideo, wheelTaken, thirdTwoFingerTap } from '$lib/stores/viewer.store';
 	import { Thumbnails } from './thumbnails';
 
 	const IDLE_MS = 10 * 60000; // without any input, the slideshow goes on
@@ -175,9 +175,25 @@
 			...answers[0],
 			folders: answers.flatMap((x) => x.folders),
 			photos: answers.flatMap((x) => x.photos),
+			unread: answers.reduce((sum, x) => sum + (x.unread ?? 0), 0),
 			filtered: answers.some((x) => x.filtered)
 		};
 		return { answer, cut, video: search ? home : kinds[0] };
+	}
+
+	// The server reads the dates when photos are first sorted by them. They are in the order of their names until then.
+	const DATES_MS = 1000; // until it is asked again, and then longer each time
+	const DATES_MOST_MS = 10000;
+	let unread = $state(0);
+
+	function waitForDates(wanted: string, left: number, current: number, wait = DATES_MS) {
+		unread = left;
+		retryTimer = window.setTimeout(async () => {
+			const answer = await load(wanted).then((x) => x.answer, () => undefined);
+			if (stopped || current !== request) return;
+			if (answer && !answer.unread) show(wanted, true);
+			else waitForDates(wanted, answer?.unread ?? left, current, Math.min(DATES_MOST_MS, wait * 1.5));
+		}, wait);
 	}
 
 	/** Why there is nothing to show, and whether the server is still looking */
@@ -195,6 +211,7 @@
 			const { answer, cut, video } = await load(wanted);
 			if (isOld()) return;
 			message = '';
+			unread = 0;
 			offer = undefined;
 			leaving = false;
 			if (!answer.whole) wholeAt = '';
@@ -211,6 +228,7 @@
 				if (!problem && answer.filtered && !api.isSearch(wanted)) offer = answer.inMarked || $configStore.favoritesFlat ? 'whole' : 'all';
 				if (looking) retryTimer = window.setTimeout(() => show(wanted, true, from, before), RETRY_MS);
 			}
+			if (answer.unread) waitForDates(wanted, answer.unread, current);
 			const top = keepPlace ? list.scrollTop : (places.get(wanted) ?? 0);
 			if (!keepPlace && loaded) places.set(id, list.scrollTop);
 			// The way to a folder that was found leads through that search, like the history of the browser
@@ -249,6 +267,7 @@
 			if (!list.contains(document.activeElement) && document.activeElement?.id !== 'search-text') list.focus({ preventScroll: true });
 		} catch (err) {
 			if (isOld()) return;
+			unread = 0;
 			// The slideshow asks for the token
 			if (err instanceof api.TokenNeeded) return ($galleryOpen = false);
 			// The last photo of the folder may have been deleted
@@ -350,6 +369,29 @@
 			if (byList && listNow === 'true' && id && !viewing && !($searchOpen && byFilter)) goBackTo(1);
 			else show(id, true);
 		});
+	});
+
+	// Another order, from this screen or another one. What is selected stays.
+	const orderNow = $derived($configStore.folderOrder ?? 'name');
+	let orderBefore = '';
+	$effect(() => {
+		const changed = orderBefore && orderBefore !== orderNow;
+		orderBefore = orderNow;
+		if (!changed) return;
+		untrack(() => {
+			places.clear();
+			if (!viewing) place(0);
+			show(id, true);
+		});
+	});
+
+	// Other sources. A folder that is still there stays open, and otherwise the one above it opens.
+	const sourcesNow = $derived(`${$configStore.photoSources} ${$configStore.videoSources}`);
+	let sourcesBefore = '';
+	$effect(() => {
+		const changed = sourcesBefore && sourcesBefore !== sourcesNow;
+		sourcesBefore = sourcesNow;
+		if (changed && !$configStore.defaultOnly) untrack(() => show(id, true));
 	});
 
 	/** What is marked in all folders, like with the switch in that menu */
@@ -938,7 +980,7 @@
 		if (event.touches.length) return;
 		const { since, from } = tap;
 		tap = undefined;
-		if (from.size === 2 && event.timeStamp - since < TAP_MS && canSwipe()) goUp();
+		if (from.size === 2 && event.timeStamp - since < TAP_MS && !$thirdTwoFingerTap && canSwipe()) goUp();
 	}
 
 	// A finger that swipes to a side goes up a folder too, when it is lifted far enough from where it began
@@ -1294,7 +1336,7 @@
 				<p role="status">{message}</p>
 				{#if offer}
 					<button type="button" id="show-more" class="action mt-4" onmousedown={keepFocus} onclick={offer === 'all' ? showEverywhere : showWhole}>
-						{offer === 'all' ? `All ${word}s` : 'Show whole folder'}
+						{offer === 'all' ? 'From all Sources' : 'Show whole folder'}
 					</button>
 				{/if}
 			</div>
@@ -1309,7 +1351,7 @@
 		</div>
 	{/if}
 	<!-- The symbol for the filter menu, the way back to the slideshow and the menu button are over its corners -->
-	<header style:--half-notice="{halfNotice}rem" class:away={!topShown} class:for-path={crowded && (notice || caching)} class:in-middle={!crowded && (notice || caching)}>
+	<header style:--half-notice="{halfNotice}rem" class:away={!topShown} class:for-path={crowded && (notice || unread || caching)} class:in-middle={!crowded && (notice || unread || caching)}>
 		<div class="way" data-bar>
 			{#if folder.path.length > 1}
 				<button type="button" id="gallery-up" class="tool" aria-label="One folder up" title="One folder up" onmousedown={keepFocus} onclick={goUp}>
@@ -1357,9 +1399,9 @@
 			</div>
 		{/if}
 	</header>
-	{#if notice || caching}
+	{#if notice || unread || caching}
 		<p id="gallery-notice" role="status" class:for-path={crowded} style={crowded ? `right: ${taken}rem` : ''}>
-			<span>{notice || (isNarrow ? 'Creating image cache' : 'Creating image cache - performance may be affected')}</span>
+			<span>{notice || (unread ? `Reading dates… ${unread.toLocaleString()} left` : '') || (isNarrow ? 'Creating image cache' : 'Creating image cache - performance may be affected')}</span>
 		</p>
 	{/if}
 	<div class="zoom" class:away={!zoomShown} data-bar>

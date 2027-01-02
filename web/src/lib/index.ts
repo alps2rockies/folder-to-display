@@ -82,6 +82,7 @@ export interface GalleryFolder {
 	everywhere?: boolean; // what is marked in all folders, in one list
 	total?: number; // of the photos in that list or found by a search, which can be more than are listed
 	totalFolders?: number; // the same for the folders that a search has found
+	unread?: number; // dates that the server still has to read. The photos are sorted by name until then.
 }
 
 type GalleryItem<T = object> = T & {
@@ -116,6 +117,23 @@ export const getTypesThere = async (videos = false): Promise<string[]> => {
 	await marking.catch(() => undefined);
 	return (await deviceRequest(undefined, '/api/Types', kindOf(videos))).types;
 };
+
+export interface SourceChoice {
+	name: string;
+	on: boolean;
+}
+
+/** The sources that are on at the admin page, and whether the filter menu leaves them on. None with the shield. */
+export const getSources = (): Promise<{ photos: SourceChoice[]; videos: SourceChoice[] }> =>
+	deviceRequest(undefined, '/api/Sources');
+
+/** Turns a source on or off on all screens. Returns the settings that this screen should now use. */
+export const turnSource = (name: string, on: boolean, videos = false): Promise<ClientSettingsDto> =>
+	deviceRequest(JSON.stringify({ name, on, ...kindOf(videos) }), '/api/Sources');
+
+/** Whether a photo or video is in a source that this screen shows */
+export const isInSources = async (id: string, videos = false): Promise<boolean> =>
+	(await deviceRequest(undefined, '/api/Sources', { file: id, ...kindOf(videos) })).shown;
 
 /** The ids of those of these folders and photos that the gallery still shows with the filter of this screen */
 export const stillShown = async (folders: string[], photos: string[], videos = false): Promise<string[]> => {
@@ -222,6 +240,7 @@ export interface PhotoAround {
 	mark: string; // the type of favorite that it is, or empty
 	name: string; // of the file
 	destructive: boolean; // photos can be deleted, by those who are signed in
+	unread: number; // dates that the server still has to read, before the photos can be sorted by them
 }
 
 /** Beside it in its folder, there only those that the filter shows, in the list of favorites, or in a search with this id */
@@ -243,6 +262,7 @@ export interface PhotoList {
 	from: number; // the place of the first one in the whole list, from 0
 	position: number; // of the photo that was asked for, from 1
 	count: number; // of the whole list
+	order: string; // how it is sorted, which changes once the dates are known
 }
 
 /** The same photos that getPhotoAround goes through. Without `from`, the photo is in the middle of them. At most 5000 at once. */

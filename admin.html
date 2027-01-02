@@ -320,12 +320,16 @@ const GROUPS = {
     ["accent", "Accent color", "swatches", ACCENTS],
     ["borderSize", "Border size", "range", { max: 40 }],
     ["imageFill", "Fill", "checkbox"],
+    ["keepTop", "Keep top (Fill crops less at the top)", "checkbox"],
     ["kenBurns", "Ken Burns (moves slowly)", "checkbox"],
   ],
   Favorites: [
     ["favoriteOrder", "Order of the types", "order"], // changed with the arrows in the list below
     ["favoriteTypes", "Types in use, in order (up to 7, for all screens)", "types"],
     ["favoriteFilter", "Show only (nothing ticked shows everything)", "types"],
+  ],
+  Folders: [
+    ["folderOrder", "Order of photos and videos (for all screens)", [["name", "File name"], ["newest", "Date, newest first"], ["oldest", "Date, oldest first"]]],
   ],
   "When the app opens": [
     ["openIn", "Open the app in", [["slideshow", "Slideshow"], ["gallery", "Photo Folders"], ["wall", "Picture wall"]]],
@@ -569,7 +573,7 @@ for (const [title, fields] of Object.entries(GROUPS)) {
 
 const moving = Object.assign(document.createElement("div"), { className: "in-row" });
 labels.imageFill.before(moving);
-moving.append(labels.imageFill, labels.kenBurns);
+moving.append(labels.imageFill, labels.keepTop, labels.kenBurns);
 const movingHint = Object.assign(document.createElement("p"), { id: "moving-hint", className: "hint", textContent: "Ken Burns is off at grid size 17 and up" });
 moving.append(movingHint);
 
@@ -597,6 +601,7 @@ for (const key of ["photoTime", "gridSize", "gridShape", "gridWideCells"]) {
 inputs.accent.addEventListener("input", showAccent);
 inputs.layout.addEventListener("input", showLayout);
 inputs.gridSize.addEventListener("input", showMoving);
+inputs.imageFill.addEventListener("input", showMoving);
 inputs.transition.addEventListener("input", () => (inputs.transition.exact = undefined));
 
 function showAccent() {
@@ -619,6 +624,7 @@ function showTiming() {
 function showMoving() {
   const off = inputs.layout.value === "grid" && read(inputs.gridSize) > 16;
   inputs.kenBurns.disabled = off;
+  inputs.keepTop.disabled = !inputs.imageFill.checked; // nothing is cropped without Fill
   movingHint.hidden = !off;
 }
 
@@ -635,7 +641,7 @@ function showLayout() {
   transition.exact = isGrid && chosen === "crossfade" ? chosen : undefined;
   transition.value = transition.exact ? "fade" : chosen;
 }
-const SERVER_ONLY = ["cacheLimit", "maxImageSize", "rescanSeconds", "photosProcessed", "destructive", "favoriteOrder", "favoriteTypes"]; // shared by all screens
+const SERVER_ONLY = ["cacheLimit", "maxImageSize", "rescanSeconds", "photosProcessed", "destructive", "favoriteOrder", "favoriteTypes", "folderOrder"]; // shared by all screens
 
 let data = null; // the server's last answer
 // The photo sources and the video sources. Not saved yet are `edits`, which are name: on or off, and `chosen`,
@@ -798,7 +804,7 @@ function showList(kind) {
     label.append(box, Object.assign(document.createElement("span"), { textContent: source.name }),
       Object.assign(document.createElement("output"),
         { value: source.missing ? (looking ? "" : "not found")
-          : `${source.photos.toLocaleString()} ${word}${source.photos === 1 ? "" : "s"}` }));
+          : `${source.hidden ? "Off in the filter menu, " : ""}${source.photos.toLocaleString()} ${word}${source.photos === 1 ? "" : "s"}` }));
     const choice = document.createElement("label");
     const mark = Object.assign(document.createElement("input"), { type: "checkbox", checked: source.name === chosen });
     mark.setAttribute("aria-label", `Default${isPhotos ? "" : " for videos"}: ${source.name}`);

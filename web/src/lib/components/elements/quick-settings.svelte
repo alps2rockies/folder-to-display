@@ -27,12 +27,13 @@
 	import { gridSpeeds, gridTiming, photoTime, slideFade } from '$lib/constants/timing';
 	import { shieldPending, shieldPressed, shieldProblem } from '$lib/stores/shield.store';
 	import { gridPhotoCount } from '$lib/stores/grid.store';
-	import { adminOpen, colorsTried, galleryAtTop, galleryBars, galleryOpen, holdingShield, menuButtonShown, namesHeld, rightHeldAt, rightPressedAt, viewedPhoto, viewedVideo, wallSize } from '$lib/stores/viewer.store';
+	import { adminOpen, colorsTried, galleryAtTop, galleryBars, galleryOpen, holdingShield, menuButtonShown, namesHeld, rightHeldAt, rightPressedAt, thirdTwoFingerTap, viewedPhoto, viewedVideo, wallOpen, wallSize } from '$lib/stores/viewer.store';
 	import { accentColors, accentNames } from '$lib/hooks/accent';
 	import { backgroundColors, backgrounds, inGallery } from '$lib/hooks/useTheme';
 	import { currentMode } from '$lib/modes';
 	import { opening, openingDone, openingShown } from '$lib/opening';
 	import { openAdminPage } from '$lib/hooks/galleryHistory';
+	import { NEXT_TAP_DISTANCE, NEXT_TAP_MS, NEXT_TWO_FINGERS_MS, TWO_FINGERS_MOVE, TWO_FINGERS_MS } from '$lib/constants/taps';
 	import { watchMouse } from '$lib/hooks/mouseOver';
 
 	const SAVE_DELAY_MS = 300;
@@ -50,8 +51,6 @@
 	const ABOVE_FINGER = 2; // rem, so that the finger doesn't cover the shield
 	const HOLD_MOVE = 10; // in pixels
 	const WHEEL_MOVE = 25; // pressing the wheel nudges the mouse
-	const NEXT_TAP_MS = 350; // between two taps, and the longest a tap can be
-	const NEXT_TAP_DISTANCE = 40;
 	const ESCAPES = 3; // that turn on the shield
 	const GALLERY_ESCAPES = 2; // where Escape doesn't go up to another folder first
 	const ESCAPE_MS = 500; // the longest time between two of them
@@ -60,6 +59,8 @@
 	const FADE_MS = 2250; // the same as in the style below
 	const RECHECK_MS = 500; // while a list or an error keeps it open
 	const LIST_OPEN_MS = 60000; // for browsers that don't say whether a list is open
+	const TOUCH_HOLD_MS = 500;
+	const CLOSED_BY_TOUCH_MS = 25000; // since the last touch. Without any for 30 seconds, a photo closes by itself.
 	const TAP_END_MS = 400; // a tap can still click this long after the finger is up
 
 	// Small steps for short times, larger ones up to an hour
@@ -101,6 +102,7 @@
 	});
 	const background = $derived($galleryOpen ? inGallery(values.background) : values.background);
 	const isGrid = $derived(values.layout === 'grid');
+	const byDate = $derived((values.folderOrder ?? 'name') !== 'name');
 
 	// The slider position nearest to a time that was typed on the admin page
 	const timeStep = $derived.by(() => {
@@ -124,6 +126,11 @@
 	let hideTimer: number | undefined;
 	let saveTimer: number | undefined;
 	let saving = Promise.resolve();
+	let direction: 'newest' | 'oldest' = $state('newest'); // comes back when the order by date is turned on again
+	$effect(() => {
+		const order = values.folderOrder;
+		if (order === 'newest' || order === 'oldest') direction = order;
+	});
 
 	function onActivity() {
 		buttonVisible = true;
@@ -170,6 +177,32 @@
 	function onWindowActivity(event: Event) {
 		if (isForMenu(event)) onActivity();
 	}
+
+	// In the grid and on the wall, a tap opens a photo. So the buttons also show after two fingers, after holding one still,
+	// after dragging the wall, and once a photo is closed.
+	let touch = { x: 0, y: 0, since: 0, fingers: 0 }; // the last one
+	const tapsOpen = () => !$viewedPhoto && !$viewedVideo && !$galleryOpen && !$adminOpen && ($wallOpen || isGrid);
+
+	function onTouchStart(event: PointerEvent) {
+		if (event.pointerType !== 'touch') return void (touch.since = -Infinity);
+		if (event.isPrimary) touch = { x: event.clientX, y: event.clientY, since: event.timeStamp, fingers: 1 };
+		else touch.fingers++;
+	}
+
+	function onTouchEnd(event: PointerEvent) {
+		if (event.pointerType !== 'touch' || open || !tapsOpen()) return;
+		const moved = Math.hypot(event.clientX - touch.x, event.clientY - touch.y) > HOLD_MOVE;
+		const held = !moved && event.timeStamp - touch.since >= TOUCH_HOLD_MS;
+		if (touch.fingers > 1 || held || (moved && $wallOpen)) onActivity();
+	}
+
+	let wasViewing = false;
+	$effect(() => {
+		const viewing = !!($viewedPhoto || $viewedVideo);
+		// Not when it closes by itself
+		if (wasViewing && !viewing && performance.now() - touch.since < CLOSED_BY_TOUCH_MS) untrack(() => tapsOpen() && onActivity());
+		wasViewing = viewing;
+	});
 
 	// Browsers report no mouse movement in an open list, so the menu waits for it
 	const canAskList = CSS.supports('selector(select:open)');
@@ -513,6 +546,8 @@
 	let press: Tap | undefined; // a finger that is down now
 	let lastTap: Tap | undefined;
 	let taps = 0; // quickly and in one place
+	let viewingAtPress = false; // a photo or video was open
+	let wasOpen = false; // the same for the first of these taps
 	let byTouch = false; // the last press
 	let ignoreClick = false; // of the second tap, which can land on a symbol that the first one made appear
 
@@ -627,6 +662,7 @@
 		ignoreClick = false;
 		press = undefined;
 		byTouch = event.pointerType === 'touch';
+		viewingAtPress = !!($viewedPhoto || $viewedVideo);
 		rightPress = false;
 		if (onOffPress(event)) return (ignoreClick = !wheelHeld); // the wheel sends no click
 		// On a Mac, Control and a click is a right click too
@@ -652,11 +688,55 @@
 		press = undefined;
 		lastTap = valid ? tap : undefined;
 		taps = again ? taps + 1 : 1;
+		if (!again) wasOpen = viewingAtPress;
 		if (!valid || !again || !shieldReady()) return;
 		ignoreClick = true;
 		if (taps < TAPS) return;
 		lastTap = undefined;
+		if (!wasOpen) $viewedPhoto = $viewedVideo = undefined; // the first tap has opened it
 		shieldOn(insideScreen(tap.x, tap.y - remToPx(RING_SIZE / 2 + ABOVE_FINGER)));
+	}
+
+	// So do three quick taps with two fingers, anywhere. Touch events, because pointer events end once a finger scrolls.
+	let twoFingers: { since: number; from: Map<number, Touch> } | undefined; // while they may still be a tap
+	let twoFingerTaps = 0;
+	let pressedEnds: AbortController | undefined;
+	let lastTwoFingers = -Infinity; // when the last one ended
+
+	function onTwoFingers(event: TouchEvent) {
+		const { type, timeStamp, touches, changedTouches } = event;
+		if (type === 'touchstart') {
+			if (touches.length === changedTouches.length) {
+				twoFingers = { since: timeStamp, from: new Map() };
+				pressedEnds?.abort();
+				pressedEnds = new AbortController();
+				if (timeStamp - lastTwoFingers > NEXT_TWO_FINGERS_MS) twoFingerTaps = 0;
+				$thirdTwoFingerTap = twoFingerTaps === TAPS - 1 && shieldReady();
+			}
+			for (const touch of changedTouches) {
+				twoFingers?.from.set(touch.identifier, touch);
+				// What was pressed can go away meanwhile, such as a tile, and then the page doesn't get the end
+				const { target } = touch;
+				const onEnd = (end: Event) => !(target as Element).isConnected && onTwoFingers(end as TouchEvent);
+				for (const name of ['touchend', 'touchcancel']) target.addEventListener(name, onEnd, { signal: pressedEnds?.signal });
+			}
+			return;
+		}
+		if (!twoFingers) return;
+		const { since, from } = twoFingers;
+		const moved = [...changedTouches].some(({ identifier, clientX, clientY }) => {
+			const start = from.get(identifier);
+			return !start || Math.hypot(clientX - start.clientX, clientY - start.clientY) > TWO_FINGERS_MOVE;
+		});
+		const ended = type !== 'touchmove' && !touches.length;
+		if (!moved && type !== 'touchcancel' && !ended) return;
+		twoFingers = undefined;
+		if (moved || !ended || type === 'touchcancel' || from.size !== 2 || timeStamp - since > TWO_FINGERS_MS) return void (twoFingerTaps = 0);
+		lastTwoFingers = timeStamp;
+		if (++twoFingerTaps < TAPS || !$thirdTwoFingerTap) return;
+		twoFingerTaps = 0;
+		const [a, b] = [...from.values()];
+		shieldOn(insideScreen((a.clientX + b.clientX) / 2, Math.min(a.clientY, b.clientY) - remToPx(RING_SIZE / 2 + ABOVE_FINGER)));
 	}
 
 	function onTapCancel() {
@@ -697,10 +777,14 @@
 		window.addEventListener('pointercancel', onPressEnd, true);
 		window.addEventListener('pointerdown', onPointerDown);
 		// Before the slideshow or the menu handle them
+		window.addEventListener('pointerdown', onTouchStart, true);
+		window.addEventListener('pointerup', onTouchEnd, true);
 		window.addEventListener('pointerdown', onTapStart, true);
 		window.addEventListener('pointerup', onTapEnd, true);
 		window.addEventListener('pointercancel', onTapCancel, true);
 		window.addEventListener('pointermove', onOffMove, true);
+		const touchEvents = ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const;
+		for (const name of touchEvents) window.addEventListener(name, onTwoFingers, { capture: true, passive: true });
 		const ends = ['pointerup', 'pointercancel'] as const;
 		for (const name of ends) window.addEventListener(name, stopOffPress, true);
 		for (const name of ends) window.addEventListener(name, onFingerUp, true);
@@ -732,10 +816,13 @@
 			window.removeEventListener('pointercancel', onPressEnd, true);
 			window.clearTimeout(guardTimer);
 			window.removeEventListener('pointerdown', onPointerDown);
+			window.removeEventListener('pointerdown', onTouchStart, true);
+			window.removeEventListener('pointerup', onTouchEnd, true);
 			window.removeEventListener('pointerdown', onTapStart, true);
 			window.removeEventListener('pointerup', onTapEnd, true);
 			window.removeEventListener('pointercancel', onTapCancel, true);
 			window.removeEventListener('pointermove', onOffMove, true);
+			for (const name of touchEvents) window.removeEventListener(name, onTwoFingers, true);
 			for (const name of ends) window.removeEventListener(name, stopOffPress, true);
 			for (const name of ends) window.removeEventListener(name, onFingerUp, true);
 			window.removeEventListener('wheel', onHeldWheel, true);
@@ -759,7 +846,7 @@
 	});
 </script>
 
-{#snippet checkbox(key: 'kenBurns' | 'imageFill' | 'wallMotion' | 'gridWideCells', text: string, disabled = false)}
+{#snippet checkbox(key: 'kenBurns' | 'imageFill' | 'keepTop' | 'wallMotion' | 'gridWideCells', text: string, disabled = false)}
 	<label class="flex items-center gap-3" class:opacity-50={disabled}>
 		<input
 			class="size-5"
@@ -952,9 +1039,38 @@
 				{@render borderSizes()}
 				<div class="flex flex-wrap gap-6">
 					{@render checkbox('imageFill', 'Fill')}
+					{@render checkbox('keepTop', 'Keep top', !values.imageFill)}
 					{@render checkbox('wallMotion', 'Ken Burns')}
 				</div>
-			{:else if !$galleryOpen}
+			{:else if $galleryOpen}
+				<div>
+					<div class="row min-h-9">
+						<label class="flex items-center gap-3">
+							<input
+								id="by-date"
+								class="size-5"
+								type="checkbox"
+								checked={byDate}
+								onchange={(event) => change({ folderOrder: event.currentTarget.checked ? direction : 'name' })}
+							/>
+							Order by date
+						</label>
+						{#if byDate}
+							<select
+								id="date-order"
+								style="width: 9rem"
+								aria-label="Order by date"
+								value={values.folderOrder}
+								onchange={(event) => change({ folderOrder: event.currentTarget.value as 'newest' | 'oldest' })}
+							>
+								<option value="newest">Newest first</option>
+								<option value="oldest">Oldest first</option>
+							</select>
+						{/if}
+					</div>
+					<p class="mt-1 text-sm opacity-75">The order applies to all screens.</p>
+				</div>
+			{:else}
 			<label class="row">
 				Layout
 				<select
@@ -1035,6 +1151,7 @@
 			<div>
 				<div class="flex flex-wrap gap-6">
 					{@render checkbox('imageFill', 'Fill')}
+					{@render checkbox('keepTop', 'Keep top', !values.imageFill)}
 					{@render checkbox('kenBurns', 'Ken Burns', !canMove(values))}
 					{#if isGrid}{@render checkbox('gridWideCells', '2-Up')}{/if}
 				</div>

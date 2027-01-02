@@ -3,7 +3,7 @@
 import argparse, errno, hashlib, hmac, io, json, math, mimetypes, os, random, re, secrets, shutil, sqlite3, stat, struct, subprocess, sys, threading, time, unicodedata, uuid, zlib
 from collections import Counter, OrderedDict
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from http.client import HTTPConnection, HTTPException
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
@@ -22,15 +22,16 @@ WEB = HERE / "web" / "build"
 DEFAULTS = {
     "photoTime": 20, "fadeTime": 1, "transition": "fade", "gridSpeed": 4, "layout": "splitview",
     "gridSize": 5, "gridShape": "4:3",
-    "kenBurns": True, "imageFill": False,
+    "kenBurns": True, "imageFill": False, "keepTop": True,
     "showAlbumName": False, "style": "none", "language": "en",
     "baseFontSize": None, "theme": "night", "background": "blur", "borderSize": 2,
     "gridWideCells": True, "accent": "contrast",
-    "keepAwake": True, "openIn": "slideshow", "gallerySize": 8, "galleryNames": True, "wallSize": 160, "wallVideos": False, "wallMotion": False, "favoritesFlat": False,
+    "keepAwake": True, "openIn": "slideshow", "gallerySize": 8, "galleryNames": True, "wallSize": 160, "wallVideos": False, "wallMotion": False, "favoritesFlat": False, "folderOrder": "name",
     "favoriteTypes": ["favorite", "jewelry", "landscape", "transportation"], "favoriteOrder": [], "favoriteFilter": [],
     "cacheLimit": 0, "maxImageSize": 2560, "rescanSeconds": 300, "photosProcessed": 4,
     "sourcesOff": [], "defaultSource": "", "destructive": False,
     "videoSourcesOff": [], "defaultVideoSource": "",
+    "sourcesHidden": [], "videoSourcesHidden": [],  # by the filter menu, which only has those that are on
 }
 # Features the folder version does not have
 FIXED = {"showClock": False, "showImageDesc": False, "showPeopleDesc": False,
@@ -41,11 +42,13 @@ class Library:
     """The photos of all sources. Each source is a folder tree with a name, and can be turned off."""
     WORD, EXTENSIONS, TOP = "photo", EXTENSIONS, "Photo Folders"  # TOP is the name of the first page of the gallery
     TRASH = ""  # where they go in the folder for deleted media
+    NEEDS_ONE = True  # at least one source stays on
 
-    def __init__(self, folders, parent, rescan_seconds, off, default, trash, favorites=None):
+    def __init__(self, folders, parent, rescan_seconds, off, hidden, default, trash, favorites=None):
         self.folders = folders  # name: folder, for those given one by one
         self.parent = parent  # every folder in this one is a source too
-        self.rescan, self.off = rescan_seconds, set(off)
+        self.rescan = rescan_seconds
+        self.turned_off, self.hidden = set(off), set(hidden)  # on the admin page, and with the filter menu
         self.default = default  # name of the source for screens that show only that one, also if it is off
         self.sources = {}  # name: {id: file as text, which takes less memory than a Path}, also for sources that are off
         self.ids, self.scanned = [], 0.0  # ids: of the photos in sources that are on. scanned: when the last scan ended, 0 during the first one
@@ -58,6 +61,7 @@ class Library:
         self.trash = trash
         self.favorites = favorites or Favorites()
         self.types = FAVORITE_TYPES[:1]  # of favorites that are in use, chosen on the admin page
+        self.dates, self.order = None, "name"  # the Dates of the files, and how photos are sorted in folders, as in CHOICES
         self.filters = {}  # (whether shielded, types): (when, what the gallery shows with this filter, as in filtered)
         self.favorite_ids = {}  # (whether shielded, types): (when, sorted ids, how many there are)
         self.playable_ids = {}  # (whether shielded, types): (when, ids of all photos in the favorites of those types)
@@ -194,15 +198,47 @@ class Library:
         else:
             folders.pop(inside, None)
 
+    @property
+    def off(self):
+        """The sources that no screen shows, unless it is the default one of its shield."""
+        off = self.turned_off | self.hidden
+        # The ones that are left can be turned off on the admin page, or be gone from the container
+        return self.turned_off if self.NEEDS_ONE and self.sources and off.issuperset(self.sources) else off
+
     def select(self):
         self.changes += 1
-        self.ids = [k for name, found in self.sources.items() if name not in self.off for k in found]
+        off = self.off
+        self.ids = [k for name, found in self.sources.items() if name not in off for k in found]
         self.default_ids = list(self.sources.get(self.default, ()))
 
-    def choose(self, off, default):
+    def choose(self, off, hidden, default):
         with self.lock:
-            self.off, self.default = set(off), default
+            self.turned_off, self.hidden, self.default = set(off), set(hidden), default
             self.select()
+
+    def choices(self):
+        """The sources that the filter menu lists, and whether each is on"""
+        with self.lock:
+            off = self.off
+            return [{"name": name, "on": name not in off} for name in sorted(self.sources, key=natural) if name not in self.turned_off]
+
+    def hide(self, name, on):
+        """Which sources are hidden after the filter menu turns this one on or off. ValueError if it can't."""
+        with self.lock:
+            if name not in self.sources or name in self.turned_off:
+                raise ValueError("That source isn't there anymore")
+            off = self.off
+            hidden = {x for x in self.hidden if x not in self.sources or x in off} - {name}
+            if not on:
+                hidden.add(name)
+                if self.NEEDS_ONE and (self.turned_off | hidden).issuperset(self.sources):
+                    raise ValueError("At least one photo source must stay on")
+            return sorted(hidden)
+
+    def shows(self, key, default_only):
+        """Whether this photo is in a source that the screen shows. `file` and `find` also take those that are off."""
+        with self.lock:
+            return any(key in self.sources.get(x, ()) for x in self.visible(default_only))
 
     def file(self, key, default_only=False):
         """Also from sources that are off: screens still ask for photos they have in their list."""
@@ -252,22 +288,38 @@ class Library:
             listed = self.list_favorites(default_only, wanted)[0]
         if key in listed:  # or it was taken out of them meanwhile
             ids = listed
-        if key in ids:
-            at = ids.index(key)
-        else:  # vanished meanwhile, so where it would be
+        if key not in ids:  # vanished meanwhile, so where it would be
             at = sum(natural(os.path.basename(known[k])) < natural(os.path.basename(path)) for k in ids)
             ids = [*ids[:at], key, *ids[at:]]
-        return ids, at
+        ids, unread = self.sort(ids, 0.3)
+        return ids, ids.index(key), unread
+
+    def sort(self, ids, wait=1.0, read=True):
+        """Puts ids that are in the order of the file names in the chosen order. Also says how many dates aren't known yet.
+
+        They stay in the order of the names until all are, and are read in the background meanwhile, unless `read` is off.
+        """
+        order = self.order
+        if order == "name" or not self.dates or not ids:
+            return ids, 0
+        with self.lock:
+            sources = list(self.sources.values())
+        dates, unread = self.dates.get(ids, lambda key: next((x[key] for x in sources if key in x), None), wait, read)
+        if unread:
+            return ids, unread
+        ids = sorted(ids, key=dates.__getitem__)  # those of the same second stay in the order of their names
+        return ids[::-1] if order == "newest" else ids, 0
 
     def part(self, key, start, size, *among):
         """A part of that list. Without a start, this photo is in the middle of it."""
-        ids, at = self.among(key, *among)
+        ids, at, unread = self.among(key, *among)
         start = max(0, min(at - size // 2, len(ids) - size)) if start is None else start
-        return {"ids": list(ids[start:start + size]), "from": start, "position": at + 1, "count": len(ids)}
+        return {"ids": list(ids[start:start + size]), "from": start, "position": at + 1, "count": len(ids),
+                "order": "name" if unread else self.order}
 
     def beside(self, key, default_only, *among):
         """The photos before and after this one in that list. After the last comes the first."""
-        ids, at = self.among(key, default_only, *among)
+        ids, at, unread = self.among(key, default_only, *among)
         source, path = self.find(key, default_only)
         folder = os.path.normpath(os.path.dirname(path))
         steps = range(1, min(NEARBY, len(ids) - 1) + 1)
@@ -280,7 +332,7 @@ class Library:
             tree = self.tree(source)
             folder_id = tree.ids.get(inside, "") if inside else ""
         return {"previous": before[0] if before else "", "next": after[0] if after else "", "version": version_of(path),
-                "before": before, "after": after, "position": at + 1, "count": len(ids),
+                "before": before, "after": after, "position": at + 1, "count": len(ids), "unread": unread,
                 "folder": name, "folderId": folder_id, "folderMark": self.mark_of(folder_id),
                 "folderCount": tree.counts.get(inside, 0), "folderNested": inside in tree.children, "parent": "" if folder == root else above, "mark": self.mark_of(key),
                 "name": readable(os.path.basename(path))}
@@ -421,12 +473,14 @@ class Library:
                 photos += [(k, os.path.basename(found[k])) for k in inner.get(inside, ()) if not is_filtered or type_of(k) in wanted]
         folders.sort(key=lambda x: (natural(x["name"]), natural(x["source"])))
         photos.sort(key=lambda x: natural(x[1]))
+        called = dict(photos)
+        ids, unread = self.sort(list(called))
         names = Counter(x["name"].lower() for x in folders)
         for folder in folders:  # the source only tells those with the same name apart
             if names[folder["name"].lower()] < 2:
                 del folder["source"]
-        return {"path": path, "from": from_source, "folders": folders, "filtered": is_filtered, "whole": is_whole, "inMarked": in_marked,
-                "photos": [{"id": k, "name": readable(name), "mark": self.mark_of(k)} for k, name in photos]}
+        return {"path": path, "from": from_source, "folders": folders, "filtered": is_filtered, "whole": is_whole, "inMarked": in_marked, "unread": unread,
+                "photos": [{"id": k, "name": readable(called[k]), "mark": self.mark_of(k)} for k in ids]}
 
     @staticmethod
     def keep(cached, key, value):
@@ -446,6 +500,7 @@ class Library:
         if not wanted or not self.playable_favorites(default_only, wanted):
             return None
         ids, total = self.list_favorites(default_only, wanted)
+        ids, unread = self.sort(ids)
         folders = []
         with self.lock:
             names = [x for x in self.visible(default_only) if self.folders_in.get(x)]
@@ -455,7 +510,7 @@ class Library:
                     folders.append({**self.folder_tile(source, self.tree(source), inside, self.folders_in[source]), "where": readable(address)})
             photos = self.photo_tiles(ids, names)
         folders.sort(key=lambda x: (natural(x["name"]), natural(x["where"])))
-        return {"path": [{"id": "", "name": self.TOP}], "folders": folders, "photos": photos, "total": total, "filtered": True, "everywhere": True}
+        return {"path": [{"id": "", "name": self.TOP}], "folders": folders, "photos": photos, "total": total, "filtered": True, "everywhere": True, "unread": unread}
 
     def photo_tiles(self, ids, names):
         """These photos with their places, for a page with photos of many folders. Needs the lock."""
@@ -474,8 +529,9 @@ class Library:
 
         It looks through what this screen shows, with `wanted` only through what the gallery shows with that filter.
         """
-        limit = limit or FOUND_SHOWN
         places, ids, total = self.find_named(text, default_only, wanted)
+        ids, unread = self.sort(ids, read=not limit)  # not at each key that is pressed
+        limit = limit or FOUND_SHOWN
         shown = self.filtered(default_only, wanted)
         with self.lock:
             names = [x for x in self.visible(default_only) if self.folders_in.get(x)]
@@ -484,7 +540,7 @@ class Library:
                        for source, inside in places[:limit] if source in trees and inside in trees[source][0].counts]
             photos = self.photo_tiles(ids[:limit], names)
         return {"path": [{"id": "", "name": self.TOP}, {"id": page, "name": f"Search: {text}"}], "folders": folders, "photos": photos,
-                "total": total, "totalFolders": len(places), "filtered": shown is not None}
+                "total": total, "totalFolders": len(places), "filtered": shown is not None, "unread": unread}
 
     def find_named(self, text, default_only, wanted=()):
         """What browse_found shows: (source, path inside it) of all folders by name, the ids of the first photos by
@@ -818,16 +874,18 @@ class Library:
                 path = next((self.sources[x][key] for x in names if key in self.sources.get(x, ())), None)
                 if path:  # or it was deleted meanwhile
                     paths[key] = path
-        left, taking = iter(sorted(paths.values())), threading.Lock()  # in this order, a disk has less to search
+        left, taking = iter(sorted(paths.items(), key=lambda x: x[1])), threading.Lock()  # in this order, a disk has less to search
 
         def work(job):
             def worker():
                 while not job["stop"]:
                     with taking:
-                        path = next(left, None)
+                        key, path = next(left, (None, None))
                     if path is None:
                         return
                     try:
+                        if self.dates:
+                            self.dates.index(key, path)
                         make(Path(path))
                         good, reason = True, ""
                     except NoSpace as error:
@@ -844,6 +902,9 @@ class Library:
                 thread.start()
             for thread in threads:
                 thread.join()
+            if self.dates:
+                with self.dates.lock:
+                    self.dates.save()  # the last ones
 
         return self.start_job("index", len(paths), work)
 
@@ -972,7 +1033,8 @@ class Library:
             self.tidy(item)
 
     def listing(self):
-        return [{"name": name, "photos": len(found), "on": name not in self.off}
+        return [{"name": name, "photos": len(found), "on": name not in self.turned_off,
+                 "hidden": name in self.off and name not in self.turned_off}
                 for name, found in sorted(self.sources.items(), key=lambda item: item[0].lower())]
 
     def looking(self):
@@ -1059,9 +1121,10 @@ class Videos(Library):
     """The videos of their own sources. They are only in the gallery. Their folders can't be deleted."""
     WORD, EXTENSIONS, TOP = "video", VIDEO_EXTENSIONS, "Video Folders"
     TRASH = "Videos"
+    NEEDS_ONE = False
 
-    def __init__(self, parent, rescan_seconds, off, default, photos, favorites):
-        super().__init__({}, parent, rescan_seconds, off, default, photos.trash, favorites)
+    def __init__(self, parent, rescan_seconds, off, hidden, default, photos, favorites):
+        super().__init__({}, parent, rescan_seconds, off, hidden, default, photos.trash, favorites)
         # Both use the same list of deleted media, so only one of them can change it at a time
         self.lock, self.deleting, self.jobs = photos.lock, photos.deleting, photos.jobs
 
@@ -1095,7 +1158,8 @@ class Videos(Library):
         if not self.sources:
             return "" if self.looking() else "No video folders found. Add one to the container, for example as /videos/Videos."
         if all(name in self.off for name in self.sources):
-            return "All video sources are turned off. Turn one on at the admin page."
+            where = "at the admin page" if self.turned_off.issuperset(self.sources) else "in the filter menu"
+            return f"All video sources are turned off. Turn one on {where}."
         if self.looking() and not self.ids:
             return "Looking for videos. This can take a while if there are many."
         return ""
@@ -1696,6 +1760,15 @@ class Trash:
         return name.lower() in self.LEFTOVERS or name.startswith("._")
 
 
+def date_taken(exif):
+    """When the photo was taken, or None if it doesn't say that"""
+    taken = exif.get_ifd(0x8769).get(0x9003) or exif.get(0x0132)
+    try:
+        return datetime.strptime(str(taken), "%Y:%m:%d %H:%M:%S")
+    except ValueError:
+        return None
+
+
 def describe(key, path):
     """Asset JSON in the shape the UI expects, or None if the file is unreadable."""
     try:
@@ -1703,11 +1776,8 @@ def describe(key, path):
             width, height = img.size
             exif = img.getexif()
             orientation = exif.get(0x0112, 1)
-            taken = exif.get_ifd(0x8769).get(0x9003) or exif.get(0x0132)
-        try:
-            date = datetime.strptime(str(taken), "%Y:%m:%d %H:%M:%S")
-        except ValueError:
-            date = datetime.fromtimestamp(path.stat().st_mtime)
+            date = date_taken(exif)
+        date = date or datetime.fromtimestamp(path.stat().st_mtime)
     except Exception as error:
         print(f"Skipping {path}: {error}")
         return None
@@ -2143,6 +2213,144 @@ class Tiles:
         return about + buffer.getvalue()
 
 
+class Dates:
+    """When photos were taken, for sorting them, or the date of the file if that isn't known, as for all videos.
+    Each file is opened once for it. They are kept in a file beside the image cache, which cleaning the cache spares."""
+    WORKERS = 2
+    CHECK = 3600  # seconds after which a file is looked at again, because it may have changed
+    AGAIN = 60  # the same for one that couldn't be read
+    SAVED = 200  # at once
+    WAITED = 2000  # with more missing dates than this, nobody waits for them
+
+    def __init__(self, folder):
+        self.file = folder / "dates.db"
+        self.lock = threading.Lock()  # for the file and the lists
+        self.known = {}  # id: (date in seconds, version of the file, when to check it again)
+        self.wanted = OrderedDict()  # id: path. The last one is read first.
+        self.reading = set()
+        self.unsaved = {}
+        self.workers = 0
+        self.open()
+
+    def open(self):
+        for place in (self.file, self.file, ":memory:"):
+            try:
+                self.db = sqlite3.connect(place, check_same_thread=False, isolation_level=None)
+                self.db.execute("PRAGMA journal_mode=TRUNCATE")
+                self.db.execute("PRAGMA synchronous=OFF")  # they can be read again
+                self.db.execute("CREATE TABLE IF NOT EXISTS dates (id TEXT PRIMARY KEY, date INTEGER, version TEXT) WITHOUT ROWID")
+                return
+            except sqlite3.Error as error:
+                print(f"Can't use {place}: {error}")
+                try:
+                    self.db.close()
+                    self.file.unlink(missing_ok=True)
+                except (OSError, AttributeError):
+                    pass
+
+    def run(self, action):
+        """Uses the file, and starts a new one if it is damaged. Needs the lock."""
+        try:
+            return action(self.db)
+        except sqlite3.Error as error:
+            print(f"Starting the dates again: {error}")
+            self.db.close()
+            self.open()
+            return action(self.db)
+
+    def load(self, ids):
+        """Those that were read before. Needs the lock."""
+        for i in range(0, len(ids), 500):
+            some = ids[i:i + 500]
+            query = f"SELECT id, date, version FROM dates WHERE id IN ({','.join('?' * len(some))})"
+            for key, date, version in self.run(lambda db: db.execute(query, some).fetchall()):
+                self.known[key] = (date, version, 0)
+
+    def save(self):
+        """Needs the lock."""
+        rows, self.unsaved = [(k, *v) for k, v in self.unsaved.items()], {}
+
+        def action(db):
+            db.execute("BEGIN")
+            db.executemany("INSERT OR REPLACE INTO dates VALUES (?, ?, ?)", rows)
+            db.execute("COMMIT")
+        if rows:
+            self.run(action)
+
+    def get(self, ids, path_of, wait, read):
+        """{id: date} of those that are known, and how many aren't. With `read`, these are read in the background, and it waits a moment for them."""
+        now = time.monotonic()
+        with self.lock:
+            self.load([k for k in ids if k not in self.known])
+            missing = [k for k in ids if k not in self.known]
+            if read:
+                old = [k for k in ids if k in self.known and self.known[k][2] <= now and k not in self.wanted and k not in self.reading]
+                # The missing ones of this list come first, in the order of their paths, so that a disk has less to search
+                paths = [sorted(((path_of(k) or "", k) for k in some), reverse=True) for some in (old, missing)]
+                for path, key in paths[0]:
+                    self.wanted[key] = path
+                    self.wanted.move_to_end(key, last=False)
+                for path, key in paths[1]:
+                    if key not in self.reading:
+                        self.wanted[key] = path
+                        self.wanted.move_to_end(key)
+                while self.wanted and self.workers < self.WORKERS:
+                    self.workers += 1
+                    threading.Thread(target=self.work, daemon=True).start()
+        if read and len(missing) <= self.WAITED:
+            while missing and time.monotonic() - now < wait:
+                time.sleep(0.02)
+                missing = [k for k in missing if k not in self.known]
+        return {k: self.known[k][0] for k in ids} if not missing else {}, len(missing)
+
+    def work(self):
+        while True:
+            with self.lock:
+                if not self.wanted:
+                    self.save()
+                    self.workers -= 1
+                    return
+                key, path = self.wanted.popitem()
+                self.reading.add(key)
+            self.index(key, path)
+            with self.lock:
+                self.reading.discard(key)
+
+    def index(self, key, path):
+        """Reads the date of one file, unless it is known and the file is still the same."""
+        known = self.known.get(key)
+        version = version_of(path)
+        if version and not (known and known[1] == version):
+            found = (self.read(path), version)
+        else:
+            found = known[:2] if known else (0, "")  # it is gone or can't be read now
+        again = time.monotonic() + (self.CHECK if version else self.AGAIN)
+        with self.lock:
+            self.known[key] = (*found, again)
+            if version and not (known and known[:2] == found):
+                self.unsaved[key] = found
+                if len(self.unsaved) >= self.SAVED:
+                    self.save()
+
+    @staticmethod
+    def read(path):
+        """In seconds, as the clock showed it there, without a time zone"""
+        date = None
+        if os.path.splitext(path)[1].lower() not in VIDEO_EXTENSIONS:
+            try:
+                with Image.open(path) as img:
+                    # Without it, Pillow would read the whole PNG to look for it at the end
+                    if img.format != "PNG" or "exif" in img.info or "Raw profile type exif" in img.info:
+                        date = date_taken(img.getexif())
+            except Exception:
+                pass  # the date of the file is good enough
+        try:
+            date = date or datetime.fromtimestamp(os.stat(path).st_mtime)
+        except (OSError, ValueError, OverflowError):
+            return 0
+        return int(date.replace(tzinfo=timezone.utc).timestamp())
+
+
 class Previews:
     """A picture of each video for the gallery, in the image cache. What is known about the video is in its comment."""
     LARGE, SMALL = 800, 400
@@ -2228,7 +2436,7 @@ def byte_range(header, size):
     return start, end - start + 1
 
 
-BOOLEANS = ("galleryNames", "favoritesFlat", "destructive", "defaultOnly", "keepAwake", "gridWideCells", "kenBurns", "imageFill", "wallVideos", "wallMotion", "showAlbumName")
+BOOLEANS = ("galleryNames", "favoritesFlat", "destructive", "defaultOnly", "keepAwake", "gridWideCells", "kenBurns", "imageFill", "keepTop", "wallVideos", "wallMotion", "showAlbumName")
 NUMBERS = {"gridSpeed": (1, 500), "photoTime": (1, 3600), "fadeTime": (0, 5), "photosAtOnce": (1, 40),
            "interval": (1, 3600), "transitionDuration": (0, 5), "gridInterval": (0.1, 5), "gridChangeCount": (1, 30),
            "gridColumns": (1, 20), "gridRows": (1, 20), "gridSize": (1, 22), "gallerySize": (2, 24), "wallSize": (10, 1500),
@@ -2238,13 +2446,13 @@ INTEGERS = ("gallerySize", "wallSize", "gridSpeed", "photosAtOnce", "gridColumns
             "rescanSeconds", "photosProcessed")
 TENTHS = ("photoTime", "fadeTime", "transitionDuration", "gridInterval", "cacheLimit")
 AUTOMATIC = {"fadeTime": 1, "photosAtOnce": 1}  # one beta stored None, which now means these
-SERVER_ONLY = ("cacheLimit", "maxImageSize", "rescanSeconds", "photosProcessed", "sourcesOff", "defaultSource", "videoSourcesOff", "defaultVideoSource", "destructive", "favoriteOrder")  # about the server, so not part of what a screen gets or stores
+SERVER_ONLY = ("cacheLimit", "maxImageSize", "rescanSeconds", "photosProcessed", "sourcesOff", "defaultSource", "videoSourcesOff", "defaultVideoSource", "sourcesHidden", "videoSourcesHidden", "destructive", "favoriteOrder")  # about the server, so not part of what a screen gets or stores
 FRAME_SHAPES = {"9:16": 9 / 16, "2:3": 2 / 3, "3:4": 3 / 4, "4:5": 4 / 5, "1:1": 1,
                 "5:4": 5 / 4, "4:3": 4 / 3, "3:2": 3 / 2, "16:9": 16 / 9}
 CHOICES = {"gridShape": tuple(FRAME_SHAPES), "layout": ("single", "splitview", "tripleview", "quadview", "grid"), "style": ("none", "solid", "transition", "blur"),
            "transition": ("fade", "crossfade", "slide", "flip", "scale", "random"),
            "accent": ("blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "lightgrey", "darkgrey", "contrast"),
-           "theme": ("night", "day", "auto"), "openIn": ("slideshow", "gallery", "wall"),
+           "theme": ("night", "day", "auto"), "openIn": ("slideshow", "gallery", "wall"), "folderOrder": ("name", "newest", "oldest"),
            "background": ("blur", "black", "offblack", "darkgrey", "grey", "lightgrey", "white")}
 PATTERNS = {
     "language": r"[a-z]{2}([A-Z]{2})?",
@@ -2298,7 +2506,7 @@ def validate(changes):
                 value = round(value, 1)
         elif key in CHOICES:
             valid = value in CHOICES[key]
-        elif key in ("sourcesOff", "videoSourcesOff"):
+        elif key in ("sourcesOff", "videoSourcesOff", "sourcesHidden", "videoSourcesHidden"):
             valid = is_name_list(value)
         elif key in ("favoriteTypes", "favoriteFilter"):
             valid = isinstance(value, list) and all(x in FAVORITE_TYPES for x in value)
@@ -2392,9 +2600,13 @@ def convert_accent(old):
 
 # What a screen's own menu may change. It needs only the access token, not the admin password.
 QUICK_SETTINGS = ("transition", "gridSpeed", "photoTime", "fadeTime", "layout", "gridSize", "gridShape",
-                  "kenBurns", "imageFill", "theme", "background", "accent",
+                  "kenBurns", "imageFill", "keepTop", "theme", "background", "accent",
                   "borderSize", "gridWideCells", "defaultOnly", "gallerySize", "galleryNames", "wallSize", "wallVideos", "wallMotion",
                   "favoritesFlat", "favoriteFilter")
+
+
+# These are the same on all screens, and can be changed on each of them and on the admin page
+SHARED_QUICK_SETTINGS = ("folderOrder",)
 
 
 class Devices:
@@ -2449,7 +2661,7 @@ class Devices:
             newer = {k: known.pop(k) for k in (
                 "theme", "background", "borderSize", "gridWideCells", "gridSize", "gridShape",
                 "accentColor", "keepAwake", "photoTime", "fadeTime", "photosAtOnce",
-                "gridSpeed", "accent", "transition", "defaultOnly", "openIn", "gallerySize", "galleryNames", "wallSize", "wallVideos", "wallMotion", "favoritesFlat", "favoriteFilter", "kenBurns") if k in known}
+                "gridSpeed", "accent", "transition", "defaultOnly", "openIn", "gallerySize", "galleryNames", "wallSize", "wallVideos", "wallMotion", "favoritesFlat", "favoriteFilter", "kenBurns", "keepTop") if k in known}
             if known.get("layout") == "quadview":
                 newer["layout"], known["layout"] = "quadview", "tripleview"
             for number, low, high in (("gridColumns", 1, 16), ("gridRows", 1, 16), ("gridChangeCount", 1, 10),
@@ -2584,7 +2796,7 @@ class Sessions:
 
 
 def make_handler(library, settings, cache, token, admin_password, config_path, devices, sessions, trash, videos):
-    save_lock = threading.Lock()
+    save_lock = threading.RLock()  # save_shared can be part of a longer change
     slots = Slots(settings["photosProcessed"])
     previews = Previews(cache)
     tiles = Tiles(cache, slots, previews)
@@ -2641,6 +2853,9 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             wanted, shielded = self.wanted(client), self.default_only(client)
             return {**shown, "favoriteFilter": list(wanted), "defaultOnly": shielded, "tokenMissing": not token,
                     "defaultSource": self.hint(name), "defaultVideoSource": self.hint(video_name),
+                    # These change with the sources that are on. The shield has only the default ones.
+                    "photoSources": "" if shielded else self.hint(json.dumps(sorted(library.off))),
+                    "videoSources": "" if shielded else self.hint(json.dumps(sorted(videos.off))),
                     "hasVideos": videos.has_any(shielded),
                     # For screens with a filter: when to check the photos they have loaded, and whether there are none
                     "favoritesVersion": library.favorites.version + videos.favorites.version * bool(shown["wallVideos"]) if wanted else 0,
@@ -2723,6 +2938,8 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             if path == "/api/Screen":
                 devices.report(client, self.read_json())
                 return self.json({})
+            if path == "/api/Sources":
+                return self.turn_source(self.read_json(), client)
             if path == "/api/Wall":
                 return self.show_tiles(self.read_json(50_000), client)
             if path == "/api/Favorites":
@@ -2738,12 +2955,53 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                     return self.json({"folders": folders, "photos": photos})
                 return self.json({"photos": library.still_playing(photos, self.default_only(client), self.wanted(client))})
             changes = validate(self.read_json())
-            blocked = [key for key in changes if key not in QUICK_SETTINGS]
+            blocked = [key for key in changes if key not in (*QUICK_SETTINGS, *SHARED_QUICK_SETTINGS)]
             if blocked:
                 raise ValueError(f"Only the admin page can change {blocked[0]}")
             if not library.has_shield():
                 changes.pop("defaultOnly", None)
-            devices.update(client, changes)
+            shared = {key: changes.pop(key) for key in SHARED_QUICK_SETTINGS if key in changes}
+            if shared:
+                self.save_shared(shared)
+            if changes or not shared:
+                devices.update(client, changes)
+            self.json(self.config_for(client))
+
+        @staticmethod
+        def save_shared(changes):
+            """Saves settings for all screens, and applies them. They were checked before."""
+            with save_lock:
+                saved = json.loads(config_path.read_text()) if config_path.exists() else {}
+                saved.update(changes)
+                temp = config_path.with_suffix(".tmp")
+                temp.write_text(json.dumps(saved, indent=2))
+                temp.replace(config_path)
+                resized = changes.get("maxImageSize", settings["maxImageSize"]) != settings["maxImageSize"]
+                settings.update(changes)
+                arrange_types(settings)
+                library.types = videos.types = tuple(settings["favoriteTypes"])
+                library.order = videos.order = settings["folderOrder"]
+                if "cacheLimit" in changes:
+                    cache.set_limit(changes["cacheLimit"])
+                library.rescan = videos.rescan = settings["rescanSeconds"]
+                if any(k in changes for k in ("sourcesOff", "sourcesHidden", "defaultSource")):
+                    library.choose(settings["sourcesOff"], settings["sourcesHidden"], settings["defaultSource"])
+                if any(k in changes for k in ("videoSourcesOff", "videoSourcesHidden", "defaultVideoSource")):
+                    videos.choose(settings["videoSourcesOff"], settings["videoSourcesHidden"], settings["defaultVideoSource"])
+                slots.set_limit(settings["photosProcessed"])
+                if resized:
+                    cache.clear()  # copies of the old size would never be used again
+
+        def turn_source(self, body, client):
+            """Turns a source on or off for all screens, among those that are on at the admin page."""
+            name, on, is_video = body.get("name"), body.get("on"), body.get("kind") == "videos"
+            if not isinstance(name, str) or not isinstance(on, bool):
+                raise ValueError("Expected a source, and whether it is on")
+            if self.default_only(client):  # it doesn't tell which others there are
+                raise ValueError("Turn off the shield first")
+            with save_lock:
+                key, source = ("videoSourcesHidden", videos) if is_video else ("sourcesHidden", library)
+                self.save_shared({key: source.hide(name, on)})
             self.json(self.config_for(client))
 
         def mark(self, body, client):
@@ -2931,7 +3189,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
             url = urlsplit(self.path)
             path = url.path
             try:
-                if path in ("/api/Device", "/api/Screen", "/api/Favorites", "/api/Playing", "/api/Wall"):
+                if path in ("/api/Device", "/api/Screen", "/api/Favorites", "/api/Playing", "/api/Wall", "/api/Sources"):
                     return self.from_screen(path, parse_qs(url.query).get("clientIdentifier", [""])[0])
                 if path == "/api/admin/login":
                     if self.is_admin(signing_in=True):
@@ -2952,26 +3210,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                         raise ValueError(trash.problem())
                     if "sourcesOff" in changes and library.sources and set(library.sources) <= set(changes["sourcesOff"]):
                         raise ValueError("At least one photo source must stay on")
-                    with save_lock:
-                        saved = json.loads(config_path.read_text()) if config_path.exists() else {}
-                        saved.update(changes)
-                        temp = config_path.with_suffix(".tmp")
-                        temp.write_text(json.dumps(saved, indent=2))
-                        temp.replace(config_path)
-                        resized = changes.get("maxImageSize", settings["maxImageSize"]) != settings["maxImageSize"]
-                        settings.update(changes)
-                        arrange_types(settings)
-                        library.types = videos.types = tuple(settings["favoriteTypes"])
-                        if "cacheLimit" in changes:
-                            cache.set_limit(changes["cacheLimit"])
-                        library.rescan = videos.rescan = settings["rescanSeconds"]
-                        if "sourcesOff" in changes or "defaultSource" in changes:
-                            library.choose(settings["sourcesOff"], settings["defaultSource"])
-                        if "videoSourcesOff" in changes or "defaultVideoSource" in changes:
-                            videos.choose(settings["videoSourcesOff"], settings["defaultVideoSource"])
-                        slots.set_limit(settings["photosProcessed"])
-                        if resized:
-                            cache.clear()  # copies of the old size would never be used again
+                    self.save_shared(changes)
                 elif path in ("/api/admin/device", "/api/admin/device/remove"):
                     body = self.read_json()
                     key = body.get("id")
@@ -2981,8 +3220,8 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                         devices.remove(key)
                     else:
                         changes, reset = validate(body.get("settings", {})), body.get("reset") is True
-                        if any(k in changes for k in (*SERVER_ONLY, "favoriteTypes")):
-                            raise ValueError("The photo, cache and favorite type settings are shared by all screens")
+                        if any(k in changes for k in (*SERVER_ONLY, *SHARED_QUICK_SETTINGS, "favoriteTypes")):
+                            raise ValueError("The photo, folder order, cache and favorite type settings are shared by all screens")
                         devices.update(key, changes, body.get("name"), reset)
                 elif path == "/api/admin/delete":
                     return self.delete_photo(self.read_json())
@@ -3060,6 +3299,12 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                     return self.json({"resizing": cache.resizing})
                 if parts == ["api", "Wall"]:
                     return self.show_wall(client, query.get("known", [""])[0])
+                if parts == ["api", "Sources"]:
+                    shielded = self.default_only(client)
+                    if "file" in query:  # one that is open, after other sources were chosen
+                        return self.json({"shown": shown.shows(query["file"][0], shielded)})
+                    return self.json({"photos": [], "videos": []} if shielded else
+                                     {"photos": library.choices(), "videos": videos.choices()})
                 if parts == ["api", "Types"]:
                     return self.json({"types": shown.types_there(self.default_only(client))})
                 if parts == ["api", "Problem"]:
@@ -3074,7 +3319,7 @@ def make_handler(library, settings, cache, token, admin_password, config_path, d
                         wanted, text = self.wanted(client), self.search_in(folder)
                         if text is not None:
                             limit = query.get("limit", [""])[0]  # the list in the filter menu only shows a few
-                            limit = min(int(limit), FOUND_SHOWN) if limit.isdecimal() else FOUND_SHOWN
+                            limit = min(int(limit), FOUND_SHOWN) if limit.isdecimal() else None
                             return self.json(shown.browse_found(folder, text, shielded, wanted, limit))
                         flat = not folder and self.config_for(client)["favoritesFlat"] and shown.browse_marked(shielded, wanted)
                         return self.json(flat or shown.browse(folder, shielded, wanted, query.get("whole", [""])[0]))
@@ -3212,7 +3457,7 @@ def main():
         temp.write_text(json.dumps(user, indent=2))
         temp.replace(args.config)
     user.update({k: v for k, v in AUTOMATIC.items() if k in user and user[k] is None})
-    for key in ("sourcesOff", "videoSourcesOff"):
+    for key in ("sourcesOff", "videoSourcesOff", "sourcesHidden", "videoSourcesHidden"):
         if not is_name_list(user.get(key, [])):
             print(f"Ignoring {key} in the config, which must be a list of names")
             del user[key]
@@ -3224,11 +3469,15 @@ def main():
     arrange_types(settings)
     cache = Cache(args.cache, settings["cacheLimit"])
     trash = Trash(args.deleted, args.config.with_name("deleted.json"))
-    library = Library(folders, args.sources, settings["rescanSeconds"], settings["sourcesOff"], settings["defaultSource"], trash,
+    library = Library(folders, args.sources, settings["rescanSeconds"], settings["sourcesOff"],
+                      settings["sourcesHidden"], settings["defaultSource"], trash,
                       Favorites(args.config.with_name("favorites.json")))
-    videos = Videos(args.videos, settings["rescanSeconds"], settings["videoSourcesOff"], settings["defaultVideoSource"], library,
+    videos = Videos(args.videos, settings["rescanSeconds"], settings["videoSourcesOff"],
+                    settings["videoSourcesHidden"], settings["defaultVideoSource"], library,
                     Favorites(args.config.with_name("favorite-videos.json")))
     library.types = videos.types = tuple(settings["favoriteTypes"])
+    library.dates = videos.dates = Dates(args.cache)
+    library.order = videos.order = settings["folderOrder"]
     token = os.environ.get("AUTH_TOKEN", "").strip()
     if token:
         print("Token required: add ?authsecret=YOUR_TOKEN to the address")

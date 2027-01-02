@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as api from '$lib/index';
 	import { onMount, tick, untrack } from 'svelte';
-	import { mdiChevronLeft, mdiChevronRight, mdiClose, mdiFilmstrip, mdiImageMove, mdiInformationVariant, mdiPause, mdiPlay, mdiViewComfy } from '@mdi/js';
+	import { mdiChevronLeft, mdiChevronRight, mdiClose, mdiFilmstrip, mdiImageMove, mdiInformationVariant, mdiPause, mdiViewComfy } from '@mdi/js';
 	import DeletedPhotos from './deleted-photos.svelte';
 	import FilmStrip, { type Spot } from './film-strip.svelte';
 	import FolderMark from './folder-mark.svelte';
@@ -20,6 +20,8 @@
 	import { holdButton, type Hold } from '$lib/hooks/holdButton';
 	import { readable } from '$lib/hooks/readable';
 	import { galleryState, onStep } from '$lib/hooks/galleryHistory';
+	import { playPhotos } from '$lib/constants/icons';
+	import { NEXT_TAP_DISTANCE, NEXT_TAP_MS, TWO_FINGERS_MOVE, TWO_FINGERS_MS } from '$lib/constants/taps';
 	import { FolderGrid, pictureAt } from '$lib/constants/folder';
 	import type { View } from '$lib/components/wall-page/wall-images';
 	import { isNear, isNearTop } from '$lib/constants/near';
@@ -28,9 +30,10 @@
 	import { configStore } from '$lib/stores/config.store';
 	import { authSecretStore, clientIdentifierStore, filmStripStore, playDelayStore, playKenBurnsStore, playTransitionStore } from '$lib/stores/persist.store';
 	import { shieldPending } from '$lib/stores/shield.store';
-	import { chosenFound, deleteProblem, deletingMany, fileWanted, folderQuestionOpen, folderViewOpen, galleryAmong, galleryOpen, markChanged, markChoice, namesHeld, playingPhotos, removedPhotos, rightHeldAt, searchOpen, stripLift, videoControls, videoPlace, videosLeaving, viewedPhoto, viewedVideo, wallOpen, wallPhotos, wheelTaken, type DeleteEntry, type Found, type HeldOn, type ViewedPhoto } from '$lib/stores/viewer.store';
+	import { adminOpen, chosenFound, deleteProblem, deletingMany, fileWanted, folderQuestionOpen, folderViewOpen, galleryAmong, galleryOpen, markChanged, markChoice, menuButtonShown, namesHeld, playingPhotos, removedPhotos, rightHeldAt, searchOpen, stripLift, thirdTwoFingerTap, videoControls, videoPlace, videosLeaving, viewedPhoto, viewedVideo, wallOpen, wallPhotos, wheelTaken, type DeleteEntry, type Found, type HeldOn, type ViewedPhoto } from '$lib/stores/viewer.store';
 
 	const LONG_PRESS_MS = 500;
+	const TOP_STRIP = 3.5; // in rem, with the buttons of the slideshow and the wall
 	const LONG_PRESS_MOVE = 10; // in pixels. More is not a press but a swipe.
 	const GROW_MS = 300;
 	const SWIPE_MIN = 50; // in pixels
@@ -52,8 +55,6 @@
 	const DOUBLE_TAP_ZOOM = 2.5;
 	const GLIDE_MS = 220;
 	const SETTLE_SLOW_MS = 1000; // back to the whole photo after playing
-	const TWO_FINGERS_MS = 350; // the longest that a tap with two fingers can be
-	const TWO_FINGERS_MOVE = 15; // in pixels, because fingers are never quite still
 	const PAGE_STEP = 100; // how far a touchpad scrolls for one photo, in pixels
 	const PAGE_MS = 250; // and the shortest time between two of them
 	const MOST_PAGES = 5; // clicks of the wheel that wait for their photo
@@ -101,6 +102,7 @@
 			id: place.dataset.photo ?? place.dataset.single!,
 			src: image.src,
 			ratio,
+			crop: getComputedStyle(image).objectPosition,
 			from: { left, top, width: from.width, height: from.height }
 		};
 	}
@@ -140,7 +142,24 @@
 
 	/** Which photos the arrows go through */
 	const among = () => $chosenFound?.search || ($galleryOpen && ($searchOpen || $galleryAmong)) || 'filter';
-	const lookAround = (id: string) => api.getPhotoAround(id, among());
+	// Once the server has read the dates of the photos, others are beside this one
+	const DATES_MS = 2000;
+	let datesTimer: number | undefined;
+	let datesAsked = $state(0);
+
+	function lookAround(id: string) {
+		const asked = api.getPhotoAround(id, among());
+		window.clearTimeout(datesTimer);
+		asked.then(
+			({ unread }) => {
+				if (!unread || $viewedPhoto?.id !== id) return;
+				window.clearTimeout(datesTimer);
+				datesTimer = window.setTimeout(() => datesAsked++, DATES_MS);
+			},
+			() => {}
+		);
+		return asked;
+	}
 
 	let mark: string | undefined = $state(); // the type of favorite that it is or empty for none, once it is known
 
@@ -187,8 +206,8 @@
 		flash = flight = undefined;
 	}
 
-	// Another filter also changes which photos are beside this one
-	const filterNow = $derived(`${$configStore.favoriteFilter} ${$configStore.favoriteTypes}`);
+	// Another filter or order also changes which photos are beside this one
+	const filterNow = $derived(`${$configStore.favoriteFilter} ${$configStore.favoriteTypes} ${$configStore.folderOrder} ${datesAsked} ${$configStore.photoSources}`);
 	let filterBefore = '';
 	$effect(() => {
 		const changed = filterBefore && filterBefore !== filterNow;
@@ -330,7 +349,7 @@
 		stopPassing();
 		window.clearTimeout(holdTimer);
 		window.clearTimeout(fingerTimer);
-		window.clearTimeout(closeTimer);
+		window.clearTimeout(tapTimer);
 		lastTap = undefined;
 		stopScrub();
 		$viewedPhoto = undefined;
@@ -904,9 +923,17 @@
 		$playingPhotos = playMenu = false;
 		try {
 			const ids: string[] = [];
+			let order = '';
 			for (let count = 1; ids.length < count; ) {
 				const part = await api.getPhotoList(photo.id, among(), ids.length, FOLDER_PART);
 				if (!part.ids.length) break;
+				if (order && part.order !== order) {
+					// The dates became known meanwhile
+					ids.length = 0;
+					order = '';
+					continue;
+				}
+				({ order } = part);
 				ids.push(...part.ids);
 				({ count } = part);
 			}
@@ -918,7 +945,7 @@
 			const grid = new FolderGrid(ids, settings, start);
 			grid.open(start, settings, photo.id);
 			const { column, row } = grid.placeOf(photo.id);
-			growFrom = pictureAt(start, settings, column, row, photo.ratio);
+			growFrom = pictureAt(start, { ...settings, keepTop: false }, column, row, photo.ratio);
 			if (zoom > 1) glideTo(1, { x: width / 2, y: height / 2 });
 			message = '';
 			endFlash();
@@ -1250,7 +1277,7 @@
 	// Two quick taps on the photo zoom in to that spot, or back out. A single one that closes it waits for that.
 	let gliding = $state(false); // the zoom changes smoothly
 	let glideTimer: number | undefined;
-	let closeTimer: number | undefined;
+	let tapTimer: number | undefined;
 	let lastTap: (Point & { time: number }) | undefined;
 
 	function onTap(event: PointerEvent) {
@@ -1296,20 +1323,21 @@
 		if (!twoFingers || fingers.size) return;
 		const { since, from, zoomed } = twoFingers;
 		twoFingers = undefined;
-		if (from.size !== 2 || event.timeStamp - since > TWO_FINGERS_MS) return;
+		if (from.size !== 2 || event.timeStamp - since > TWO_FINGERS_MS || $thirdTwoFingerTap) return;
 		if (zoomed) glideTo(1, { x: event.clientX, y: event.clientY });
 		else close();
 	}
 
 	function onPress(event: PointerEvent) {
-		window.clearTimeout(closeTimer);
+		window.clearTimeout(tapTimer);
 		gliding = false;
 		if (event.isPrimary) {
 			fingers.clear(); // no other one is down, even if its end was missed
 			closable = true;
-			gestured = handled = false;
+			gestured = extraTap;
+			handled = false;
 			swipe = undefined;
-			controlsAtPress = controls;
+			controlsAtPress = controls && !pointer; // those for the mouse only show close to it
 			onControl = event.pointerType === 'touch' && !!(event.target as Element).closest('[data-control]');
 			if (onControl) showControls();
 			if (playMenu && !(event.target as Element).closest('[data-play]')) {
@@ -1395,7 +1423,7 @@
 		if (!closable || gestured) return;
 		const onPhoto = (event.target as Element).tagName === 'IMG';
 		if (press.type === 'touch' && !controlsAtPress && onPhoto) showControls();
-		else if (press.type === 'touch' && onPhoto) closeTimer = window.setTimeout(close, DOUBLE_TAP_MS);
+		else if (press.type === 'touch' && onPhoto) tapTimer = window.setTimeout(hideControls, DOUBLE_TAP_MS);
 		else close();
 	}
 
@@ -1482,6 +1510,12 @@
 			else controls = false;
 		}, TOUCH_CONTROLS_MS);
 	}
+
+	function hideControls() {
+		window.clearTimeout(controlsTimer);
+		controls = false;
+	}
+
 	// While it plays, the mouse often stays on the play button, which is over the photo. It can't be seen then,
 	// but a click still pauses.
 	let resting = $state(false);
@@ -1585,6 +1619,21 @@
 		});
 	});
 
+	// What is open closes if its source was turned off, here or on another screen
+	const sourcesNow = $derived([$configStore.photoSources, $configStore.videoSources]);
+	let sourcesBefore: (string | undefined)[] | undefined;
+	$effect(() => {
+		const changed = sourcesBefore && sourcesNow.some((x, i) => x !== sourcesBefore?.[i]);
+		sourcesBefore = sourcesNow;
+		if (!changed || $configStore.defaultOnly) return; // the shield does this by itself
+		untrack(() => {
+			const [photo, video] = [$viewedPhoto, $viewedVideo];
+			$chosenFound = $fileWanted = undefined; // nor does what was open before come back
+			if (photo) api.isInSources(photo.id).then((shown) => !shown && $viewedPhoto?.id === photo.id && close(), console.warn);
+			if (video) api.isInSources(video.id, true).then((shown) => !shown && $viewedVideo?.id === video.id && ($viewedVideo = undefined), console.warn);
+		});
+	});
+
 	async function check(photo: ViewedPhoto) {
 		hidden = true;
 		const allowed = await request(photo.id, '&size=400').then((res) => res.ok, () => false);
@@ -1606,7 +1655,8 @@
 
 	const inMenu = (event: Event) => !!(event.target as Element | null)?.closest?.('[data-quick-settings], [data-bar]');
 
-	// In the gallery, pressing and holding a tile selects it for those who may do that
+	// In the gallery, pressing and holding a tile selects it for those who may do that, and in the grid of the
+	// slideshow it pauses
 	const isHeld = (event: Event) => !!(event.target as Element | null)?.closest?.('[data-hold]');
 
 	// Only for a long press. In here, a right click opens the menu of the browser, as on any page.
@@ -1623,16 +1673,17 @@
 
 	// Safari on iPhones and iPads sends no contextmenu event for a long press
 	let pressTimer: number | undefined;
-	let press = { type: '', x: 0, y: 0, opens: false }; // the last one, which may open the photo under it
+	let press = { type: '', x: 0, y: 0, opens: false, since: 0, buttons: false }; // the last one, which may open the photo under it
 
 	const stopPress = () => window.clearTimeout(pressTimer);
 
 	function onDown(event: PointerEvent) {
 		stopPress();
+		onNextTap(event);
 		const { pointerType: type, clientX: x, clientY: y } = event;
 		// A press that closes the large view or the quick menu does nothing else
 		const opens = event.isPrimary && !$viewedPhoto && !$viewedVideo && !inMenu(event) && !document.getElementById('quick-settings');
-		press = { type, x, y, opens };
+		press = { type, x, y, opens, since: event.timeStamp, buttons: $menuButtonShown };
 		if (type !== 'touch' || !event.isPrimary || $viewedPhoto || $viewedVideo || inMenu(event) || isHeld(event)) return;
 		pressTimer = window.setTimeout(() => {
 			const photo = photoAt(x, y);
@@ -1652,13 +1703,47 @@
 		inputAt = at;
 	}
 
-	// With a mouse, one click opens the photo, and in the gallery a tap too. Those on a symbol or in a menu are not for this.
+	// One click or tap opens the photo, but in the split views a tap shows the buttons. Those on a symbol or in a menu are not for this.
 	function onPhotoClick(event: MouseEvent) {
-		if (!press.opens || (press.type === 'touch' && !$galleryOpen) || $viewedPhoto || movedFarFrom(event)) return;
+		if (!press.opens || $viewedPhoto || movedFarFrom(event)) return;
 		press.opens = false;
 		if ((event.target as Element).closest('button, a, input, [data-quick-settings], [data-bar]')) return;
+		if (press.type === 'touch' && !$galleryOpen && !tapOpens(event)) return;
 		const photo = photoAt(event.clientX, event.clientY);
-		if (photo) open(photo);
+		if (!photo) return;
+		if (press.type === 'touch') openedBy = { x: press.x, y: press.y, time: event.timeStamp };
+		open(photo);
+	}
+
+	// Quick taps after the one that opened a photo or video are not for it. The third one is for the shield.
+	let openedBy: (Point & { time: number }) | undefined; // that tap, or the last one after it
+	let extraTap = false; // the last press is one of them
+
+	function onNextTap(event: PointerEvent) {
+		extraTap =
+			!!openedBy &&
+			event.pointerType === 'touch' &&
+			event.isPrimary &&
+			event.timeStamp - openedBy.time < NEXT_TAP_MS &&
+			Math.hypot(event.clientX - openedBy.x, event.clientY - openedBy.y) < NEXT_TAP_DISTANCE;
+		openedBy = undefined;
+	}
+
+	function onTapEnd(event: PointerEvent) {
+		if (extraTap) openedBy = { x: press.x, y: press.y, time: event.timeStamp };
+	}
+
+	function onAnyClick(event: MouseEvent) {
+		if (!extraTap || !event.detail) return; // or it is a key
+		event.preventDefault();
+		event.stopPropagation();
+	}
+
+	function tapOpens(event: MouseEvent) {
+		if (!$wallOpen && $configStore.layout !== 'grid') return false;
+		if (event.timeStamp - press.since >= LONG_PRESS_MS) return false;
+		// At the top, the first tap only shows the buttons there
+		return press.buttons || event.clientY > TOP_STRIP * rem;
 	}
 
 	// A photo in the gallery that was chosen with the keyboard
@@ -1723,7 +1808,9 @@
 			['pointermove', onMove],
 			['pointermove', onDeletedMove],
 			['pointerup', stopPress],
+			['pointerup', onTapEnd],
 			['pointercancel', stopPress],
+			['click', onAnyClick],
 			['keydown', onKey]
 		] as [string, (event: Event) => void][];
 		const inputs = ['pointerdown', 'pointerup', 'keydown', 'wheel', 'scroll'];
@@ -1843,7 +1930,7 @@
 					class:gliding
 					class:passing
 					style:--glide="{GLIDE_MS}ms"
-					style="left: {box.left}px; top: {box.top}px; width: {box.width}px; height: {box.height}px; transform: translate({place.x}px, {place.y}px) scale({zoom});"
+					style="left: {box.left}px; top: {box.top}px; width: {box.width}px; height: {box.height}px; transform: translate({place.x}px, {place.y}px) scale({zoom}); object-position: {$viewedPhoto.crop ?? 'center'};"
 					src={preview?.url ?? shown?.url ?? $viewedPhoto.src}
 					alt=""
 					draggable="false"
@@ -1982,7 +2069,7 @@
 					</div>
 				{/if}
 				<div onpointerdown={holdPlay}>
-					{@render round('play-photos', $playingPhotos ? 'Pause' : 'Play the photos', $playingPhotos ? mdiPause : mdiPlay, togglePlay)}
+					{@render round('play-photos', $playingPhotos ? 'Pause' : 'Play the photos', $playingPhotos ? mdiPause : playPhotos, togglePlay)}
 				</div>
 			</div>
 		{/if}

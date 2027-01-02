@@ -3,6 +3,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { configStore } from '$lib/stores/config.store';
 	import { isTallAsset, isWideAsset } from '$lib/constants/asset-type';
+	import { cropPosition } from '$lib/constants/crop';
 	import { gridLayout, gridMovement } from '$lib/constants/grid';
 	import { enter, leave, pickKind, type Kind } from '$lib/constants/transitions';
 	import { gridTiming } from '$lib/constants/timing';
@@ -396,13 +397,9 @@
 		}, due - performance.now());
 	}
 
-	// With a swipe or a key
+	// Or goes on, with a hold, a key or the sign
 	function pause() {
 		showPause(status === ProgressBarStatus.Paused ? 'play' : 'pause');
-		togglePause();
-	}
-
-	function togglePause() {
 		status =
 			status === ProgressBarStatus.Paused ? ProgressBarStatus.Playing : ProgressBarStatus.Paused;
 		schedule();
@@ -891,7 +888,7 @@
 
 <svelte:window {onresize} />
 
-<section data-slideshow class="fixed grid h-dvh-safe w-screen touch-none bg-frame-secondary" class:cursor-none={!cursorVisible}>
+<section data-slideshow data-hold class="fixed grid h-dvh-safe w-screen touch-none bg-frame-secondary" class:cursor-none={!cursorVisible}>
 	{#if failed}
 		<ErrorElement {authError} message={authError ? '' : 'No photos could be loaded.'} />
 	{:else}
@@ -926,6 +923,7 @@
 					>
 						<img
 							class="h-full w-full {$configStore.imageFill ? 'object-cover' : 'object-contain'}"
+							style:object-position={cropPosition($configStore)}
 							class:moving={movement}
 							class:still={status === ProgressBarStatus.Paused || $slideshowWaits}
 							style:--from={movement?.from}
@@ -944,7 +942,7 @@
 		<CacheMessage {waiting} />
 		<KeyboardShortcuts {next} {back} {pause} />
 		{#if !loading && !$slideshowWaits}
-			<GridControls {next} {back} {pause} {togglePause} paused={status === ProgressBarStatus.Paused} />
+			<GridControls {pause} paused={status === ProgressBarStatus.Paused} />
 		{/if}
 	{/if}
 </section>
