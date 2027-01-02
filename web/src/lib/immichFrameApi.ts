@@ -207,6 +207,8 @@ export type ClientSettingsDto = {
     tokenMissing?: boolean; // the server has no access token, so anyone can see the photos
     defaultSource?: string; // changes with the source, or empty if none is chosen
     defaultVideoSource?: string; // the same for videos
+    photoSources?: string; // changes with the sources that are on. Empty with the shield.
+    videoSources?: string; // the same for videos
     hasVideos?: boolean; // there are some for this screen
     layout?: string | null;
     language?: string | null;

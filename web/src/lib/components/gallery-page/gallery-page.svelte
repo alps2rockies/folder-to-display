@@ -1294,7 +1294,7 @@
 				<p role="status">{message}</p>
 				{#if offer}
 					<button type="button" id="show-more" class="action mt-4" onmousedown={keepFocus} onclick={offer === 'all' ? showEverywhere : showWhole}>
-						{offer === 'all' ? `All ${word}s` : 'Show whole folder'}
+						{offer === 'all' ? 'From all Sources' : 'Show whole folder'}
 					</button>
 				{/if}
 			</div>

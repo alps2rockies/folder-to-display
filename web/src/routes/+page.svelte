@@ -39,6 +39,7 @@
 		'wallMotion',
 		'hasVideos',
 		'defaultVideoSource',
+		'videoSources',
 		'favoritesFlat',
 		'favoritesVersion',
 		'favoriteTypes',
@@ -148,15 +149,15 @@
 {/if}
 {#if $wallOpen && $shieldPending === undefined}
 	<!-- Another choice of photos makes another wall -->
-	{#key `${$configStore.defaultOnly} ${$configStore.defaultSource} ${$configStore.favoriteFilter} ${$configStore.wallVideos}`}
+	{#key `${$configStore.defaultOnly} ${$configStore.defaultSource} ${$configStore.favoriteFilter} ${$configStore.photoSources} ${$configStore.wallVideos && $configStore.videoSources}`}
 		<WallPage />
 	{/key}
 {/if}
 <QuickSettings />
 <PhotoViewer />
-<!-- After the photo viewer, which gets the keys first. It starts over when the shield changes. -->
+<!-- After the photo viewer, which gets the keys first. It starts over when the shield or the sources change. -->
 {#if $galleryOpen && $shieldPending === undefined}
-	{#key `${$configStore.defaultOnly} ${$configStore.defaultSource} ${$videosOpen && $configStore.defaultVideoSource} ${$videosOpen}`}
+	{#key `${$configStore.defaultOnly} ${$configStore.defaultSource} ${$videosOpen && $configStore.defaultVideoSource} ${$videosOpen} ${$videosOpen ? $configStore.videoSources : $configStore.photoSources}`}
 		<GalleryPage />
 	{/key}
 {/if}
