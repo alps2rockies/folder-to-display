@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { mdiPause, mdiPlay } from '@mdi/js';
+	import { mdiPause } from '@mdi/js';
 	import Icon from '../elements/icon.svelte';
+	import { playPhotos } from '$lib/constants/icons';
 	import type { Point } from '$lib/constants/swipe';
 	import { pauseShown } from '$lib/stores/viewer.store';
 
@@ -79,7 +80,7 @@
 		class="{SIGN} pointer-events-none inset-ring-2 inset-ring-frame-primary/50"
 		out:fade={{ duration: 200 }}
 	>
-		<Icon path={mdiPlay} size="2.2rem" ariaHidden />
+		<Icon path={playPhotos} size="2.2rem" ariaHidden />
 	</div>
 {/if}
 

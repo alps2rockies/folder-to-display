@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as api from '$lib/index';
 	import { onMount, tick, untrack } from 'svelte';
-	import { mdiChevronLeft, mdiChevronRight, mdiClose, mdiFilmstrip, mdiImageMove, mdiInformationVariant, mdiPause, mdiPlay, mdiViewComfy } from '@mdi/js';
+	import { mdiChevronLeft, mdiChevronRight, mdiClose, mdiFilmstrip, mdiImageMove, mdiInformationVariant, mdiPause, mdiViewComfy } from '@mdi/js';
 	import DeletedPhotos from './deleted-photos.svelte';
 	import FilmStrip, { type Spot } from './film-strip.svelte';
 	import FolderMark from './folder-mark.svelte';
@@ -20,6 +20,7 @@
 	import { holdButton, type Hold } from '$lib/hooks/holdButton';
 	import { readable } from '$lib/hooks/readable';
 	import { galleryState, onStep } from '$lib/hooks/galleryHistory';
+	import { playPhotos } from '$lib/constants/icons';
 	import { NEXT_TAP_DISTANCE, NEXT_TAP_MS } from '$lib/constants/taps';
 	import { FolderGrid, pictureAt } from '$lib/constants/folder';
 	import type { View } from '$lib/components/wall-page/wall-images';
@@ -2041,7 +2042,7 @@
 					</div>
 				{/if}
 				<div onpointerdown={holdPlay}>
-					{@render round('play-photos', $playingPhotos ? 'Pause' : 'Play the photos', $playingPhotos ? mdiPause : mdiPlay, togglePlay)}
+					{@render round('play-photos', $playingPhotos ? 'Pause' : 'Play the photos', $playingPhotos ? mdiPause : playPhotos, togglePlay)}
 				</div>
 			</div>
 		{/if}

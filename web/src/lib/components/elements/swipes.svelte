@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { mdiChevronLeft, mdiChevronRight, mdiPause, mdiPlay } from '@mdi/js';
+	import { mdiChevronLeft, mdiChevronRight, mdiPause } from '@mdi/js';
 	import Icon from './icon.svelte';
+	import { playPhotos } from '$lib/constants/icons';
 	import { swipeOf, type Point } from '$lib/constants/swipe';
 	import { pauseShown } from '$lib/stores/viewer.store';
 
@@ -59,7 +60,7 @@
 		class="pointer-events-none fixed top-1/2 left-1/2 z-90 small-on-phones grid size-14 -translate-1/2 place-items-center rounded-full bg-frame-secondary/50 text-frame-primary inset-ring-2 inset-ring-frame-primary/50"
 		out:fade={{ duration: 200 }}
 	>
-		<Icon path={$pauseShown === 'pause' ? mdiPause : mdiPlay} size="2.2rem" ariaHidden />
+		<Icon path={$pauseShown === 'pause' ? mdiPause : playPhotos} size="2.2rem" ariaHidden />
 	</div>
 {/if}
 {#if arrow}

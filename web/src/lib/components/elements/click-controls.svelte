@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { mdiChevronLeft, mdiChevronRight, mdiPause, mdiPlay } from '@mdi/js';
+	import { mdiChevronLeft, mdiChevronRight, mdiPause } from '@mdi/js';
 	import Icon from './icon.svelte';
 	import { isNear } from '$lib/constants/near';
+	import { playPhotos } from '$lib/constants/icons';
 	import { swipeOf, type Point } from '$lib/constants/swipe';
 	import { pauseShown } from '$lib/stores/viewer.store';
 
@@ -118,5 +119,5 @@
 {/snippet}
 
 {@render control('left', 'Previous', mdiChevronLeft, back, 'left-0')}
-{@render control('middle', paused ? 'Play' : 'Pause', paused ? mdiPlay : mdiPause, pause, 'left-1/2 -translate-x-1/2')}
+{@render control('middle', paused ? 'Play' : 'Pause', paused ? playPhotos : mdiPause, pause, 'left-1/2 -translate-x-1/2')}
 {@render control('right', 'Next', mdiChevronRight, next, 'right-0')}
