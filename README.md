@@ -593,6 +593,13 @@ Also on this page:
 - **Photos processed at once:** more fills the cache faster, but uses more memory and processor.
 - **Max cache size:** when the cache is full, the copies shown longest ago are deleted first.
 - **Clean cache:** deletes all resized copies. They are made again when needed.
+- **Pre-fill cache now:** makes the copies of all photos and the pictures of all videos before they are needed, so that nothing has to be made while you look.
+  It looks for new photos first and skips copies that are there. It covers the sources that are on here, and the default ones.
+  - It goes on if you close the page. If the container restarts, the next run continues where it ended.
+  - It uses at most half of **Photos processed at once**, and stops when the cache is full, so it never pushes out other copies.
+  - **Copies to make:** "Small and large" is also for the slideshow, roughly 0.4 to 1 MB for each photo. "Small only" is for folders and grids, 0.1 to 0.2 MB.
+  - **Pre-fill schedule:** off, daily, or weekly on a day, at a time by the server's clock. If the server is off at that time, that run is skipped.
+    While [folders are being indexed](#index-folders), it waits until that is done.
 - **Categories in use:** which [favorites](#favorites) there are, their order, names, icons and colors, and which ones a click goes through.
 
 While a screen waits for new copies, "Creating image cache - performance may be affected" flashes there. This is
@@ -718,6 +725,10 @@ The admin page is the easiest way to change settings. They are stored in `/confi
 | `rescanMode` | `every` | When new photos are looked for: `every` uses `rescanSeconds`, and `daily` uses `rescanAt` |
 | `rescanSeconds` | `3600` | How often, 10 to 604800 seconds |
 | `rescanAt` | `03:00` | The time of day, from `00:00` to `23:59`, in the time zone of the container |
+| `prefillMode` | `off` | When the cache is filled by itself: `off`, `daily` or `weekly` |
+| `prefillDay` | `sunday` | The day for `weekly`, `monday` to `sunday` |
+| `prefillAt` | `04:00` | The time of day for both, in the time zone of the container |
+| `prefillCopies` | `large` | `large` makes small and large copies, and `small` only those for folders and grids |
 | `maxImageSize` | `2560` | Longest edge of a resized copy, 256 to 7680 pixels |
 | `photosProcessed` | `4` | Photos processed at once, 4 to 10 |
 | `sourcesOff` | `[]` | Names of the photo sources that are turned off, for example `["Travel Photos"]` |
