@@ -1,3 +1,4 @@
+import type { FolderPlace } from '$lib/constants/folder';
 import type { Job } from '$lib/index';
 import { derived, writable } from 'svelte/store';
 
@@ -15,6 +16,9 @@ export const viewedPhoto = writable<ViewedPhoto | undefined>(undefined);
 
 // Whether it is small between all photos of its folder at the moment
 export const folderViewOpen = writable(false);
+
+// The photo was chosen there, so a click on it goes back to this place
+export const chosenAt = writable<FolderPlace | undefined>(undefined);
 
 // The play button on the large photo was pressed, so it goes on to the next one by itself
 export const playingPhotos = writable(false);

@@ -30,7 +30,7 @@
 	import { configStore } from '$lib/stores/config.store';
 	import { authSecretStore, clientIdentifierStore, filmStripStore, playDelayStore, playKenBurnsStore, playTransitionStore } from '$lib/stores/persist.store';
 	import { shieldPending } from '$lib/stores/shield.store';
-	import { adminOpen, chosenFound, deleteProblem, deletingMany, fileWanted, folderQuestionOpen, folderViewOpen, galleryAmong, galleryOpen, markChanged, markChoice, menuButtonShown, namesHeld, playingPhotos, removedPhotos, rightHeldAt, searchOpen, stripLift, thirdTwoFingerTap, videoControls, videoPlace, videosLeaving, viewedPhoto, viewedVideo, wallOpen, wallPhotos, wheelTaken, type DeleteEntry, type Found, type HeldOn, type ViewedPhoto } from '$lib/stores/viewer.store';
+	import { adminOpen, chosenAt, chosenFound, deleteProblem, deletingMany, fileWanted, folderQuestionOpen, folderViewOpen, galleryAmong, galleryOpen, markChanged, markChoice, menuButtonShown, namesHeld, playingPhotos, removedPhotos, rightHeldAt, searchOpen, stripLift, thirdTwoFingerTap, videoControls, videoPlace, videosLeaving, viewedPhoto, viewedVideo, wallOpen, wallPhotos, wheelTaken, type DeleteEntry, type Found, type HeldOn, type ViewedPhoto } from '$lib/stores/viewer.store';
 
 	const LONG_PRESS_MS = 500;
 	const TOP_STRIP = 3.5; // in rem, with the buttons of the slideshow and the wall
@@ -243,7 +243,7 @@
 		preview = undefined;
 		failed = false;
 		trash.clear();
-		growFrom = chosenAt = undefined;
+		growFrom = $chosenAt = undefined;
 		busy = canDelete = controls = others = tabbed = onControl = false;
 		folder = parent = folderId = '';
 		spot = undefined;
@@ -341,7 +341,7 @@
 
 	function close() {
 		closeFolder();
-		chosenAt = undefined;
+		$chosenAt = undefined;
 		const copy = wantedCopy;
 		wantedCopy = '';
 		if (copy) window.setTimeout(() => URL.revokeObjectURL(copy), 1000); // it still fades out
@@ -909,7 +909,6 @@
 	let folderView: FolderView | undefined = $state();
 	let wholeFolder: { grid: FolderGrid; start: View; photo: ViewedPhoto; title: string } | undefined = $state.raw();
 	let growFrom: ViewedPhoto['from'] | undefined; // where the photo comes from after it, and goes to before it
-	let chosenAt: FolderPlace | undefined; // the photo was chosen there, so a click on it goes back to this place
 	let choosing = false; // a photo there, whose copy is loading
 
 	function closeFolder() {
@@ -945,7 +944,7 @@
 			const density = Math.min(SHARPEST, window.devicePixelRatio || 1);
 			const start: View = { x: 0, y: 0, size: 1, width, height, density };
 			const grid = new FolderGrid(ids, settings, start);
-			if (chosenAt) grid.reopen(start, settings, photo.id, chosenAt);
+			if ($chosenAt) grid.reopen(start, settings, photo.id, $chosenAt);
 			else grid.open(start, settings, photo.id);
 			const { column, row } = grid.placeOf(photo.id);
 			growFrom = pictureAt(start, { ...settings, keepTop: false }, column, row, photo.ratio);
@@ -963,8 +962,8 @@
 	}
 
 	/** Back to the photo that was open */
-	function leaveFolder(from: ViewedPhoto['from'], place = chosenAt) {
-		chosenAt = place;
+	function leaveFolder(from: ViewedPhoto['from'], place = $chosenAt) {
+		$chosenAt = place;
 		growFrom = from;
 		openedAt = performance.now();
 		closable = false;
@@ -1000,7 +999,7 @@
 		original = undefined;
 		closeFolder();
 		open({ id, src, ratio, from });
-		chosenAt = place;
+		$chosenAt = place;
 		wantedCopy = copy;
 	}
 
@@ -1427,7 +1426,7 @@
 		if (event.detail > 1 && justOpened()) return;
 		if (!closable || gestured) return;
 		const onPhoto = (event.target as Element).tagName === 'IMG';
-		if (onPhoto && chosenAt && !(press.type === 'touch' && zoom > 1)) {
+		if (onPhoto && $chosenAt && !(press.type === 'touch' && zoom > 1)) {
 			if (press.type === 'touch') tapTimer = window.setTimeout(openFolder, DOUBLE_TAP_MS);
 			else openFolder();
 		} else if (press.type === 'touch' && !controlsAtPress && onPhoto) showControls();
@@ -1830,7 +1829,7 @@
 		window.addEventListener('click', onPhotoClick);
 		const stopSteps = onStep(() => {
 			if (wholeFolder && !galleryState().photo) return folderView?.leave();
-			if ($viewedPhoto && ($galleryOpen || $wallOpen || $chosenFound) && !galleryState().photo) close();
+			if ($viewedPhoto && ($galleryOpen || $wallOpen || $chosenAt || $chosenFound) && !galleryState().photo) close();
 		});
 		return () => {
 			for (const name of inputs) window.removeEventListener(name, onInput, true);
